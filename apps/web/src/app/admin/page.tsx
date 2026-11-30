@@ -1,24 +1,28 @@
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/PageHeader";
-import { Panel } from "@/components/Panel";
+import { DatabaseEditor } from "@/components/admin/DatabaseEditor";
+import { NotAllowed } from "@/components/admin/ui";
+import { guardPage } from "@/lib/auth/pageGuard";
 
 export const metadata: Metadata = { title: "Direct Database Access" };
 
-// Placeholder: the real Direct Database Access portal (owner-only, behind auth) is Phase 4 of
-// web-app-build-plan.md. Nothing here reads or writes data.
-export default function AdminPage() {
+/**
+ * Direct Database Access (WEB APP DESIGN.md; Phase 4, built 2026-12-01). Admins only: signed-out
+ * visitors are sent to sign in, and the data itself comes from /api/admin/titles, which checks
+ * the role again.
+ */
+export default async function AdminPage() {
+  const { allowed } = await guardPage("admin", "/admin");
   return (
     <>
-      <PageHeader eyebrow="Settings" title="Direct Database Access" />
-      <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
-        <Panel title="Status" aside="Phase 4">
-          <p className="text-chrome">This portal is coming later.</p>
-          <p className="mt-2 text-sm text-mist">
-            It will let the owner search and edit collection records directly, with changes syncing back to the Google
-            Sheet. It will require an owner sign-in.
-          </p>
-        </Panel>
-      </div>
+      <PageHeader eyebrow="Settings // Admin" title="Direct Database Access" />
+      {allowed ? (
+        <div className="mx-auto max-w-screen-2xl px-4 py-6 sm:px-6">
+          <DatabaseEditor />
+        </div>
+      ) : (
+        <NotAllowed who="admins" />
+      )}
     </>
   );
 }

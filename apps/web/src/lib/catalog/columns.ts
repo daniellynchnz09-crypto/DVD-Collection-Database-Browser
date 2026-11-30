@@ -13,6 +13,8 @@ export const FORBIDDEN_TITLE_COLUMNS = [
   "unintentional_collection",
   "rented_by_who",
   "date_rented",
+  // Admin-only since 2026-12-01 (0057): visitors see no rental status at all.
+  "is_currently_rented_out",
   "personal_rating",
   "case_notes",
   "disc_condition",
@@ -66,7 +68,6 @@ const DETAIL_COLUMN_LIST = [
   "disk_region",
   "original_language",
   "release_variant_note",
-  "is_currently_rented_out",
   "watched",
   "last_updated",
 ] as const;

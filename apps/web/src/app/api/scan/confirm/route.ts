@@ -33,6 +33,7 @@ import {
   parseOmdbReleaseDate,
   parseTmdbPseudoImdbId,
   parseOmdbRuntimeMins,
+  stripTrailingYear,
 } from "@danflix/shared";
 import {
   CLASSIC_WHO_SERIES_IMDB_ID,
@@ -604,10 +605,13 @@ export async function POST(request: Request) {
           ),
           running_time_mins: resolvedMovieOrTv === "TV Series" ? null : parseOmdbRuntimeMins(detail.Runtime),
           genre: mergeOmdbAndTmdbGenres(
-            detail.Genre?.split(",").map((g) => g.trim()).filter(Boolean) ?? [],
+            detail.Genre && detail.Genre !== "N/A" ? detail.Genre.split(",").map((g) => g.trim()).filter(Boolean) : [],
             tmdbFields.genres
           ),
-          director: creatorOrDirectorText?.split(",").map((d) => d.trim()).filter(Boolean) ?? [],
+          director:
+            creatorOrDirectorText && creatorOrDirectorText !== "N/A"
+              ? creatorOrDirectorText.split(",").map((d) => d.trim()).filter(Boolean)
+              : [],
           rating: detail.Rated !== "N/A" ? detail.Rated : null,
           imdb_page: `https://www.imdb.com/title/${showLevelDetail.imdbID}/`,
           // Reuses this same OMDB detail response already fetched above - no extra API call.
@@ -773,7 +777,9 @@ export async function POST(request: Request) {
     // belongs appended to the catalogued title itself, unlike a packaging/marketing special
     // edition (which stays in release_name only, never touches title). Applied regardless of
     // whether the base name came from a real OMDB/TMDb match or a fully-manual entry.
-    const baseTitle = cleanFreeText(asString(manual.title)) ?? omdbFields.title ?? "Unknown Title";
+    const baseTitle = stripTrailingYear(
+      cleanFreeText(asString(manual.title)) ?? asString(omdbFields.title) ?? "Unknown Title"
+    );
     const cutSuffix = cleanFreeText(asString(manual.cut_suffix));
     const title: Record<string, unknown> = {
       unique_id: uniqueId,

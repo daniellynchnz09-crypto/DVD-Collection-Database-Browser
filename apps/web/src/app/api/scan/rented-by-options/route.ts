@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { rentedByNames } from "@/lib/admin/rentals";
 import { requireScanSecret } from "@/lib/scanAuth";
 import { getSupabaseServerClient } from "@/lib/supabaseServer";
 
@@ -10,28 +11,12 @@ import { getSupabaseServerClient } from "@/lib/supabaseServer";
  * must not be able to read them. Served here instead, behind the same scan secret as every
  * other /api/scan route, using the service-role client.
  */
-const PAGE_SIZE = 1000;
-
 export async function POST(request: Request) {
   const authError = requireScanSecret(request);
   if (authError) return authError;
-
-  const supabase = getSupabaseServerClient();
-  const names = new Set<string>();
-  // Postgrest caps a response at 1000 rows, so page through every rented-out row.
-  for (let from = 0; ; from += PAGE_SIZE) {
-    const { data, error } = await supabase
-      .from("titles")
-      .select("rented_by_who")
-      .not("rented_by_who", "is", null)
-      .range(from, from + PAGE_SIZE - 1);
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-    for (const row of data ?? []) {
-      const name = (row.rented_by_who as string | null)?.trim();
-      if (name) names.add(name);
-    }
-    if (!data || data.length < PAGE_SIZE) break;
+  try {
+    return NextResponse.json({ names: await rentedByNames(getSupabaseServerClient()) });
+  } catch (err) {
+    return NextResponse.json({ error: (err as Error).message }, { status: 500 });
   }
-
-  return NextResponse.json({ names: [...names].sort((a, b) => a.localeCompare(b)) });
 }

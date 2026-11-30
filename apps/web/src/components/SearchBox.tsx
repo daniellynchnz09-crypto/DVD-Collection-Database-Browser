@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { SORTS } from "@/lib/catalog/searchFilters";
+import { readPreferences } from "@/lib/preferences";
 
 export const SEARCH_MAX_LENGTH = 120;
 
@@ -56,6 +58,10 @@ export function SearchBox({
     params.delete("filters");
     if (q) params.set("q", q);
     else params.delete("q");
+    // A typed search starts with the per-device default sort (Settings > Site settings), unless
+    // one is already chosen on the page.
+    const defaultSort = typeof window !== "undefined" ? readPreferences().searchSort : "";
+    if (q && defaultSort && !params.has("sort") && SORTS.some((s) => s.value === defaultSort)) params.set("sort", defaultSort);
     for (const [k, v] of Object.entries(extra)) params.set(k, v);
     const qs = params.toString();
     return qs ? `/search?${qs}` : "/search";

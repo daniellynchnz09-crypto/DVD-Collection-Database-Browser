@@ -61,4 +61,4 @@ supabase/.temp/
 .playwright-mcp/
 
 # Local Claude Code tooling (usage-guard logs prompts, which can include pasted secrets)
-/.claude/
+**/.claude/

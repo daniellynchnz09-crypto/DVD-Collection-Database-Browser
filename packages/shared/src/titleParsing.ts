@@ -315,6 +315,26 @@ export function normalizeSeasonNo(value: string | undefined): string | null {
   return cleaned;
 }
 
+// Fallback for ConfirmScreen.tsx's Season No./Part of a Season No. pre-fill, read directly off
+// a raw UPC listing title (e.g. "Sex and the City: The Complete Sixth Season, Part 1") when
+// coverVision.ts's own LLM read of the cover photo didn't report one - found live 2026-11-25,
+// a "Sex and the City" scan whose listing plainly named both but whose cover-photo read only
+// caught the season, leaving Part of a Season No. blank. Deliberately narrow (digits only, no
+// ordinal words) since this is a cheap second signal alongside the vision read, not a
+// replacement for it.
+const SEASON_IN_TEXT_PATTERN = /\bseason\s*(\d+)\b/i;
+const PART_IN_TEXT_PATTERN = /\b(?:part|vol\.?|volume)\s*(\d+)\b/i;
+
+export function seasonNoFromText(text: string): number | null {
+  const match = text.match(SEASON_IN_TEXT_PATTERN);
+  return match ? parseInt(match[1], 10) : null;
+}
+
+export function partOfSeasonNoFromText(text: string): number | null {
+  const match = text.match(PART_IN_TEXT_PATTERN);
+  return match ? parseInt(match[1], 10) : null;
+}
+
 // The real sheet had ~19 distinct spellings for really 7 physical formats - casing drift
 // (DVd, BLu-Ray, Blu Ray) and inconsistent spacing (double space, missing hyphen). Unlike
 // normalizeHeader, this deliberately keeps "(...)" content - "DVD (Custom Burn)" and plain
@@ -377,6 +397,13 @@ export function cleanFreeText(value: string | undefined): string | null {
   const cleaned = cleanCell(value);
   if (cleaned == null) return null;
   return cleaned.replace(/\s+/g, " ");
+}
+
+/** Strips a trailing " (YYYY)" from a title - found live 2026-11-27: a mismatched OMDB
+ * candidate's own Title field already had its year baked in, so it got saved verbatim as
+ * the catalogued title instead of staying in release_date alone, where it belongs. */
+export function stripTrailingYear(title: string): string {
+  return title.replace(/\s*\(\d{4}\)\s*$/, "").trim();
 }
 
 // NZ/Oceania classifications (the user's authoritative source - read off the physical

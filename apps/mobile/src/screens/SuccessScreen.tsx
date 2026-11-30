@@ -76,7 +76,7 @@ export default function SuccessScreen({
         <>
           <IndeterminateBar />
           <Text style={styles.body}>
-            Adding this to the database in the background - you can move on to your next scan now.
+            Adding this to the database - you can move on to your next scan.
           </Text>
         </>
       ) : status === "failed" ? (

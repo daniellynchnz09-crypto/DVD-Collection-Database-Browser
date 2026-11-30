@@ -2,30 +2,15 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import Link from "next/link";
+import { isAdminRole } from "@/lib/auth/types";
+import { useViewer } from "@/lib/auth/useViewer";
 import { filtersToParams, type SearchFilters } from "@/lib/catalog/searchFilters";
 
 export interface ClientTasteProfile {
   id: string;
   name: string;
   filters: SearchFilters;
-}
-
-const PASSCODE_KEY = "danflix-owner-passcode";
-
-function readPasscode(): string {
-  try {
-    return sessionStorage.getItem(PASSCODE_KEY) ?? "";
-  } catch {
-    return "";
-  }
-}
-function rememberPasscode(value: string) {
-  try {
-    if (value) sessionStorage.setItem(PASSCODE_KEY, value);
-    else sessionStorage.removeItem(PASSCODE_KEY);
-  } catch {
-    // Private windows can refuse storage; the passcode is just asked for again.
-  }
 }
 
 /** A profile's filters only - never result types, sorting or other profiles. */
@@ -35,8 +20,8 @@ function profileParams(f: SearchFilters): string {
 
 /**
  * Taste profiles inside the filter panel (WEB APP DESIGN.md: saved filter presets, combined to
- * find titles that suit everyone - the taste_profiles table). Anyone can pick profiles; saving, updating
- * and deleting need the owner passcode, remembered for this browser tab only.
+ * find titles that suit everyone - the taste_profiles table). Anyone can pick profiles; saving,
+ * updating and deleting are for signed-in admins (2026-12-01; was an owner passcode box).
  */
 export function TasteProfiles({
   profiles,
@@ -55,32 +40,28 @@ export function TasteProfiles({
 }) {
   const router = useRouter();
   const [managing, setManaging] = useState(false);
-  const [passcode, setPasscode] = useState(readPasscode);
+  const { viewer } = useViewer();
+  const canManage = isAdminRole(viewer?.role);
   const [newName, setNewName] = useState("");
   const [renaming, setRenaming] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
 
   async function send(method: "POST" | "PUT" | "DELETE", url: string, body?: object): Promise<boolean> {
-    if (!passcode) {
-      setMessage({ text: "Enter the owner passcode first.", error: true });
-      return false;
-    }
     setBusy(true);
     setMessage(null);
     try {
       const res = await fetch(url, {
         method,
-        headers: { "content-type": "application/json", "x-owner-passcode": passcode },
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
         body: body ? JSON.stringify(body) : undefined,
       });
       const json = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
-        if (res.status === 401) rememberPasscode("");
         setMessage({ text: json.error ?? "That didn't work.", error: true });
         return false;
       }
-      rememberPasscode(passcode);
       router.refresh();
       return true;
     } catch {
@@ -123,24 +104,19 @@ export function TasteProfiles({
       )}
       <p className="label-tech mt-1.5 text-mist-dim">
         Pick two or more to see only titles that suit everyone picked.{" "}
-        <button type="button" onClick={() => setManaging((m) => !m)} className="text-accent hover:text-accent-hi">
-          {managing ? "Done managing" : "Manage profiles"}
-        </button>
+        {canManage ? (
+          <button type="button" onClick={() => setManaging((m) => !m)} className="text-accent hover:text-accent-hi">
+            {managing ? "Done managing" : "Manage profiles"}
+          </button>
+        ) : viewer ? null : (
+          <Link href="/sign-in" className="text-accent hover:text-accent-hi">
+            Sign in to manage profiles
+          </Link>
+        )}
       </p>
 
-      {managing ? (
+      {managing && canManage ? (
         <div className="well clip-corner-sm mt-3 space-y-4 border border-rule bg-void/50 p-3">
-          <label className="block">
-            <span className="label-tech text-accent">Owner passcode</span>
-            <input
-              type="password"
-              value={passcode}
-              onChange={(e) => setPasscode(e.target.value)}
-              autoComplete="current-password"
-              className="well clip-corner-sm mt-1 block h-8 w-full max-w-xs border border-rule bg-void/80 px-2 text-sm text-chrome-hi focus:border-accent focus:outline-none"
-            />
-          </label>
-
           <div>
             <span className="label-tech text-accent">New profile from the filters above</span>
             <div className="mt-1 flex flex-wrap items-center gap-2">

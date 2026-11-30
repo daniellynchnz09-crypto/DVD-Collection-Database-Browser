@@ -1,15 +1,15 @@
 import { NextResponse } from "next/server";
 import { isProfileId } from "@/lib/catalog/tasteProfiles";
-import { requireOwnerPasscode } from "@/lib/ownerAuth";
+import { requireViewer } from "@/lib/auth/session";
 import { getSupabaseServerClient } from "@/lib/supabaseServer";
 import { nameTaken, readProfileBody, writeError } from "../shared";
 
 type Params = { params: Promise<{ id: string }> };
 
-/** Renames a taste profile and/or replaces its filters (owner passcode required). */
+/** Renames a taste profile and/or replaces its filters (admins only). */
 export async function PUT(request: Request, { params }: Params) {
-  const denied = requireOwnerPasscode(request);
-  if (denied) return denied;
+  const auth = await requireViewer(request, "admin");
+  if ("response" in auth) return auth.response;
   const { id } = await params;
   if (!isProfileId(id)) return NextResponse.json({ error: "Unknown profile." }, { status: 404 });
   const body = await readProfileBody(request);
@@ -23,10 +23,10 @@ export async function PUT(request: Request, { params }: Params) {
   return NextResponse.json({ id });
 }
 
-/** Deletes a taste profile (owner passcode required). */
+/** Deletes a taste profile (admins only). */
 export async function DELETE(request: Request, { params }: Params) {
-  const denied = requireOwnerPasscode(request);
-  if (denied) return denied;
+  const auth = await requireViewer(request, "admin");
+  if ("response" in auth) return auth.response;
   const { id } = await params;
   if (!isProfileId(id)) return NextResponse.json({ error: "Unknown profile." }, { status: 404 });
   const { error } = await getSupabaseServerClient().from("taste_profiles").delete().eq("id", id);

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import {
   findNodeHandle,
   Image,
@@ -12,6 +12,7 @@ import {
   Switch,
   Text,
   TextInput,
+  type TextInputKeyPressEvent,
   TouchableOpacity,
   View,
 } from "react-native";
@@ -147,7 +148,159 @@ const SEASON_FIELDS_MOVIE_OR_TV_VALUES = new Set(["TV Series", "TV Mini-Series",
 // 40-minute "James Stewart and Film") - it also lets the collection's shelf choice tell a
 // "one film plus shorts" case apart from a real multi-film set.
 const MOVIE_OR_TV_OPTIONS = ["Movie", "Short", "TV Series", "TV Movie", "TV Mini-Series", "TV Special", "Documentary", "Serial"];
-const CUT_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+// A bare release year ("1978") is accepted too - plenty of cuts (older re-releases
+// especially) are only known by year, never an exact day - normalized to Jan 1 of that
+// year. A full date accepts "-" or "/" as the separator and doesn't require zero-padding
+// ("2005/1/1" and "2005-01-01" both work), since that's how people actually type dates.
+// Whatever comes in is normalized to "YYYY-MM-DD" before being saved, since `release_date`
+// is a real Postgres `date` column.
+const CUT_YEAR_ONLY_PATTERN = /^\d{4}$/;
+const CUT_FULL_DATE_PATTERN = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/;
+
+/** "1978" -> "1978-01-01"; "2005/1/1" or "2005-1-1" -> "2005-01-01". Null when unparseable. */
+function parseCutReleaseDate(value: string): string | null {
+  if (CUT_YEAR_ONLY_PATTERN.test(value)) return `${value}-01-01`;
+  const match = value.match(CUT_FULL_DATE_PATTERN);
+  if (!match) return null;
+  const [, year, month, day] = match;
+  const monthNum = parseInt(month, 10);
+  const dayNum = parseInt(day, 10);
+  if (monthNum < 1 || monthNum > 12 || dayNum < 1 || dayNum > 31) return null;
+  return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
+}
+
+interface SegmentedDateValue {
+  year: string;
+  month: string;
+  day: string;
+}
+
+function parseSegmentedDate(value: string): SegmentedDateValue {
+  const [year = "", month = "", day = ""] = value.trim().split(/[-/]/);
+  return { year, month, day };
+}
+
+function combineSegmentedDate({ year, month, day }: SegmentedDateValue): string {
+  const parts = [year, month, day];
+  while (parts.length > 0 && !parts[parts.length - 1]) parts.pop();
+  return parts.join("-");
+}
+
+/**
+ * Three boxes ("YYYY" / "MM" / "DD") with the slashes between them rendered as plain static
+ * text, same entry pattern as a credit card expiry or phone number field (2026-11-25, the
+ * user's own request) - typing fills a box and jumps to the next the moment it's full (4
+ * digits for the year, 2 for month/day), and backspacing out of an empty box jumps back and
+ * deletes the previous box's last digit, rather than making the user find and delete the
+ * slash themselves. Still emits the exact same "YYYY-MM-DD"/"YYYY" shape parseCutReleaseDate
+ * already accepts (via combineSegmentedDate) - a half-typed month/day segment is kept exactly
+ * as typed, un-padded (parseCutReleaseDate accepts a 1-digit month/day), since there's no
+ * reason to force a leading zero on something still mid-edit.
+ */
+function CutReleaseDateInput({
+  value,
+  onChangeText,
+  onSegmentFocus,
+}: {
+  value: string;
+  onChangeText: (value: string) => void;
+  onSegmentFocus?: (ref: RefObject<TextInputInstance | null>) => void;
+}) {
+  const initial = parseSegmentedDate(value);
+  const [year, setYear] = useState(initial.year);
+  const [month, setMonth] = useState(initial.month);
+  const [day, setDay] = useState(initial.day);
+  const yearRef = useRef<TextInputInstance>(null);
+  const monthRef = useRef<TextInputInstance>(null);
+  const dayRef = useRef<TextInputInstance>(null);
+
+  // Resyncs from the parent's own value whenever it changes from outside this component (e.g.
+  // TMDb's own release date landing in cutReleaseDate once a cut is picked, or editingMember's
+  // saved value on mount) - a no-op most of the time this component's own edits cause it, since
+  // combineSegmentedDate/parseSegmentedDate round-trip losslessly.
+  useEffect(() => {
+    const next = parseSegmentedDate(value);
+    setYear(next.year);
+    setMonth(next.month);
+    setDay(next.day);
+  }, [value]);
+
+  function handleYearChange(text: string) {
+    const digits = text.replace(/\D/g, "").slice(0, 4);
+    setYear(digits);
+    onChangeText(combineSegmentedDate({ year: digits, month, day }));
+    if (digits.length === 4) monthRef.current?.focus();
+  }
+  function handleMonthChange(text: string) {
+    const digits = text.replace(/\D/g, "").slice(0, 2);
+    setMonth(digits);
+    onChangeText(combineSegmentedDate({ year, month: digits, day }));
+    if (digits.length === 2) dayRef.current?.focus();
+  }
+  function handleDayChange(text: string) {
+    const digits = text.replace(/\D/g, "").slice(0, 2);
+    setDay(digits);
+    onChangeText(combineSegmentedDate({ year, month, day: digits }));
+  }
+  function handleMonthKeyPress({ nativeEvent }: TextInputKeyPressEvent) {
+    if (nativeEvent.key !== "Backspace") return;
+    if (month) return;
+    yearRef.current?.focus();
+    const trimmed = year.slice(0, -1);
+    setYear(trimmed);
+    onChangeText(combineSegmentedDate({ year: trimmed, month, day }));
+  }
+  function handleDayKeyPress({ nativeEvent }: TextInputKeyPressEvent) {
+    if (nativeEvent.key !== "Backspace") return;
+    if (day) return;
+    monthRef.current?.focus();
+    const trimmed = month.slice(0, -1);
+    setMonth(trimmed);
+    onChangeText(combineSegmentedDate({ year, month: trimmed, day }));
+  }
+
+  return (
+    <View style={styles.dateSegmentRow}>
+      <TextInput
+        ref={yearRef}
+        style={[styles.input, styles.dateSegmentYear]}
+        value={year}
+        onChangeText={handleYearChange}
+        onFocus={() => onSegmentFocus?.(yearRef)}
+        keyboardType="number-pad"
+        maxLength={4}
+        placeholder="YYYY"
+        placeholderTextColor="#8193ab"
+      />
+      <Text style={styles.dateSeparator}>/</Text>
+      <TextInput
+        ref={monthRef}
+        style={[styles.input, styles.dateSegmentShort]}
+        value={month}
+        onChangeText={handleMonthChange}
+        onKeyPress={handleMonthKeyPress}
+        onFocus={() => onSegmentFocus?.(monthRef)}
+        keyboardType="number-pad"
+        maxLength={2}
+        placeholder="MM"
+        placeholderTextColor="#8193ab"
+      />
+      <Text style={styles.dateSeparator}>/</Text>
+      <TextInput
+        ref={dayRef}
+        style={[styles.input, styles.dateSegmentShort]}
+        value={day}
+        onChangeText={handleDayChange}
+        onKeyPress={handleDayKeyPress}
+        onFocus={() => onSegmentFocus?.(dayRef)}
+        keyboardType="number-pad"
+        maxLength={2}
+        placeholder="DD"
+        placeholderTextColor="#8193ab"
+      />
+    </View>
+  );
+}
 
 /**
  * Small standalone "add one title to a collection" search UI - deliberately NOT a reuse of
@@ -341,7 +494,6 @@ export default function TitleSearchPicker({
   const episodeCountInputRef = useRef<TextInputInstance>(null);
   const releaseNameInputRef = useRef<TextInputInstance>(null);
   const cutInputRef = useRef<TextInputInstance>(null);
-  const cutReleaseDateInputRef = useRef<TextInputInstance>(null);
   const cutRuntimeInputRef = useRef<TextInputInstance>(null);
 
   // Defaults the special-features disc to the LAST (highest-numbered) disc this title's own
@@ -570,8 +722,10 @@ export default function TitleSearchPicker({
    * `duplicateQueue`), rather than interrupting the add-a-title flow for each one. */
   function handleAddPressed() {
     if (!resolvedTitle) return;
-    if (cutHasOwnDetails && cutReleaseDate.trim() && !CUT_DATE_PATTERN.test(cutReleaseDate.trim())) {
-      setError("The cut's release date needs to be YYYY-MM-DD (e.g. 1978-09-01), or left blank.");
+    const trimmedCutReleaseDate = cutReleaseDate.trim();
+    const parsedCutReleaseDate = trimmedCutReleaseDate ? parseCutReleaseDate(trimmedCutReleaseDate) : null;
+    if (cutHasOwnDetails && trimmedCutReleaseDate && !parsedCutReleaseDate) {
+      setError("The cut's release date needs to be a date like 2005-01-01 or 2005/1/1, just a year (e.g. 1978), or left blank.");
       return;
     }
     setError(null);
@@ -596,7 +750,7 @@ export default function TitleSearchPicker({
       title: resolvedTitle,
       cut: activeCut || undefined,
       baseTitle: activeCut ? baseTitle : undefined,
-      cutReleaseDate: cutHasOwnDetails ? cutReleaseDate.trim() || undefined : undefined,
+      cutReleaseDate: cutHasOwnDetails ? parsedCutReleaseDate ?? undefined : undefined,
       cutRuntimeMins: cutHasOwnDetails ? cutRuntimeMins.trim() || undefined : undefined,
       poster: selectedCandidate?.Poster !== "N/A" ? selectedCandidate?.Poster : undefined,
       movieOrTv,
@@ -665,17 +819,11 @@ export default function TitleSearchPicker({
           {cutLookupLoading && <Text style={styles.hint}>Checking TMDb for this cut&apos;s release date and runtime...</Text>}
           <View style={styles.section}>
             <Text style={styles.label}>This cut&apos;s release date (optional)</Text>
-            <TextInput
-              ref={cutReleaseDateInputRef}
-              style={styles.input}
-              value={cutReleaseDate}
-              onChangeText={setCutReleaseDate}
-              onFocus={() => scrollInputRefIntoView(cutReleaseDateInputRef)}
-              placeholder="YYYY-MM-DD"
-              placeholderTextColor="#8193ab"
-            />
+            <CutReleaseDateInput value={cutReleaseDate} onChangeText={setCutReleaseDate} onSegmentFocus={scrollInputRefIntoView} />
             {!cutLookupLoading && !cutReleaseDate.trim() && (
-              <Text style={styles.hint}>TMDb doesn&apos;t date this cut - type it if you know it, or leave blank to use the film&apos;s.</Text>
+              <Text style={styles.hint}>
+                TMDb doesn&apos;t date this cut - type it if you know it (a year alone is fine), or leave blank to use the film&apos;s.
+              </Text>
             )}
           </View>
           <View style={styles.section}>
@@ -911,9 +1059,6 @@ export default function TitleSearchPicker({
                 </TouchableOpacity>
               );
             })}
-            <Text style={styles.hint}>
-              Tick every disc this title is on. Two titles that share a disc just tick the same one.
-            </Text>
           </>
         ) : (
           <Text style={styles.hint}>Set the collection&apos;s Total Disc Count first, then come back.</Text>
@@ -952,17 +1097,11 @@ export default function TitleSearchPicker({
                   );
                 })}
                 <Text style={styles.hint}>
-                  Could be the same disc as the movie itself (if the features are bundled onto it), a disc shared
-                  with other titles&apos; bonus features, or any other disc in this set.
+                  Any disc in the set, including the movie&apos;s own.
                 </Text>
               </>
             ) : (
               <Text style={styles.hint}>Set the collection&apos;s Total Disc Count first, then come back.</Text>
-            )}
-            {featuresOnOwnDiscOnly && (
-              <Text style={styles.hint}>
-                On the film&apos;s own disc - saved as having special features, not as a separate special features disc.
-              </Text>
             )}
           </View>
           {separateSpecialFeaturesDiscs.length > 0 && (
@@ -973,11 +1112,6 @@ export default function TitleSearchPicker({
               onChangeText={setSpecialFeaturesDiscFormat}
               options={fieldOptions?.format ?? []}
             />
-            <Text style={styles.hint}>
-              Can differ from the title&apos;s own format above (e.g. a Blu-ray bonus disc in a 4K set). Fills in
-              automatically once you tick a disc whose format is already known from elsewhere in this set - still
-              yours to correct if it&apos;s wrong.
-            </Text>
           </View>
           )}
         </>
@@ -1240,6 +1374,10 @@ const styles = StyleSheet.create({
     padding: 10,
     color: "#e9f1f9",
   },
+  dateSegmentRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  dateSegmentYear: { flexGrow: 1, flexBasis: 0, textAlign: "center" },
+  dateSegmentShort: { width: 56, textAlign: "center" },
+  dateSeparator: { fontFamily: FONTS.displaySemiBold, color: "#a9b8cc", fontSize: 16 },
   button: {
     ...GLOSS,
     backgroundColor: "#1d6c9a",

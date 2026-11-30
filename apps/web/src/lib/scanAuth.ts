@@ -9,7 +9,7 @@ import { NextResponse } from "next/server";
  *
  * Compared in constant time (2026-10-07 security pass): a plain `!==` returns as soon as one
  * character differs, which leaks how much of a guess was right. Both sides are hashed first so
- * the lengths always match, the same approach ownerAuth.ts uses for the owner passcode.
+ * the lengths always match, the same approach the website sign-in uses for the owner passcode.
  */
 const digest = (s: string) => createHash("sha256").update(s, "utf8").digest();
 

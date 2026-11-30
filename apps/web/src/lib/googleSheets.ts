@@ -1,5 +1,5 @@
 import { google, sheets_v4 } from "googleapis";
-import { columnLetter, formatFieldForSheet } from "@danflix/shared";
+import { buildColumnIndexes, columnLetter, formatFieldForSheet } from "@danflix/shared";
 
 let cachedSheets: sheets_v4.Sheets | null = null;
 
@@ -248,4 +248,62 @@ export async function updateSheetFieldsByUniqueId(
     })
   );
   return true;
+}
+
+/**
+ * Writes cells across many rows in one go (2026-12-01, for Direct Database Access bulk edits,
+ * rentals and imports): one header read, one Unique Identifier column read and one batched
+ * write, however many rows - instead of updateSheetFieldsByUniqueId's 3 calls per row, which
+ * would hit Google's 60-a-minute quota on a big bulk edit. `values` are already formatted for
+ * the Sheet (formatFieldForSheet). Fields with no Sheet column, and ids not in the Sheet, are
+ * skipped and reported.
+ */
+export async function updateSheetCellsByUniqueIds(
+  updates: { uniqueId: string; values: Record<string, string> }[]
+): Promise<{ cellsWritten: number; missingRows: string[]; missingColumns: string[] }> {
+  const result = { cellsWritten: 0, missingRows: [] as string[], missingColumns: [] as string[] };
+  if (updates.length === 0) return result;
+  const sheets = getSheetsClient();
+  const { sheetId, tabName } = getSheetConfig();
+  const { header } = await getSheetHeaderAndColumns();
+  const columnIndexes = buildColumnIndexes(header);
+  const uniqueIdCol = columnIndexes["unique_id"];
+  if (uniqueIdCol == null) throw new Error('The Sheet has no "Unique Identifier" column.');
+
+  const idLetter = columnLetter(uniqueIdCol);
+  const { data } = await withSheetsRetry(() =>
+    sheets.spreadsheets.values.get({ spreadsheetId: sheetId, range: `${tabName}!${idLetter}2:${idLetter}` })
+  );
+  const rowById = new Map<string, number>();
+  (data.values ?? []).forEach((r, i) => {
+    if (r[0]) rowById.set(String(r[0]).trim(), i + 2);
+  });
+
+  const missingColumns = new Set<string>();
+  const cells: { range: string; values: string[][] }[] = [];
+  for (const update of updates) {
+    const rowNumber = rowById.get(update.uniqueId);
+    if (!rowNumber) {
+      result.missingRows.push(update.uniqueId);
+      continue;
+    }
+    for (const [field, value] of Object.entries(update.values)) {
+      const col = columnIndexes[field];
+      if (col == null) {
+        missingColumns.add(field);
+        continue;
+      }
+      cells.push({ range: `${tabName}!${columnLetter(col)}${rowNumber}`, values: [[value]] });
+    }
+  }
+  result.missingColumns = [...missingColumns];
+  // Google allows big batches, but keep each request a sensible size.
+  for (let i = 0; i < cells.length; i += 2000) {
+    const chunk = cells.slice(i, i + 2000);
+    await withSheetsRetry(() =>
+      sheets.spreadsheets.values.batchUpdate({ spreadsheetId: sheetId, requestBody: { valueInputOption: "RAW", data: chunk } })
+    );
+    result.cellsWritten += chunk.length;
+  }
+  return result;
 }

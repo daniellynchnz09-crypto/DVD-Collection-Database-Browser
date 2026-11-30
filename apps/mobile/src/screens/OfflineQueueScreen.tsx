@@ -107,7 +107,7 @@ export default function OfflineQueueScreen({ onBack }: { onBack: () => void }) {
   }
 
   function resolveAsReject(item: QueuedSubmission) {
-    Alert.alert("Reject this entry?", "This queued entry will be discarded and never added to your collection.", [
+    Alert.alert("Reject this entry?", "This queued entry will be discarded.", [
       { text: "Cancel", style: "cancel" },
       {
         text: "Reject",

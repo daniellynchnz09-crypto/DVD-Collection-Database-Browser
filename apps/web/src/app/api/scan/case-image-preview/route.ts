@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { autocropImageBuffer, fetchRemoteImage } from "@danflix/backend";
+import { autocropImageBuffer, fetchRemoteImage, shrinkForStorage } from "@danflix/backend";
 import { IMAGE_RESPONSE_SECURITY_HEADERS, requireScanSecretHeaderOrQuery } from "@/lib/scanAuth";
 
 /**
@@ -52,7 +52,12 @@ export async function GET(request: Request) {
     const fetched = await fetchRemoteImage(imageUrl);
     if (!fetched.ok) return NextResponse.json({ error: fetched.reason }, { status: fetched.status });
     const cropped = await autocropImageBuffer(fetched.bytes, fetched.contentType);
-    return new NextResponse(new Uint8Array(cropped), {
+    // Shrunk before sending (2026-11-27, same fix as staged-cover-preview) - matches the size
+    // uploadCaseImage's own shrinkForStorage call would save anyway, so this stays a true
+    // preview of what Confirm saves, just without the multi-second transfer of a full-size
+    // listing photo for what's only ever shown as a small on-screen preview.
+    const bytes = await shrinkForStorage(cropped, fetched.contentType);
+    return new NextResponse(new Uint8Array(bytes), {
       headers: { "Content-Type": fetched.contentType, "Cache-Control": "no-store", ...IMAGE_RESPONSE_SECURITY_HEADERS },
     });
   } catch (err) {

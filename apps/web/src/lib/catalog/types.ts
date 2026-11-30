@@ -50,8 +50,6 @@ export interface TitleDetailRow extends TitleCardRow {
   disk_region: string | null;
   original_language: string | null;
   release_variant_note: string | null;
-  /** Fine to show; WHO has it (rented_by_who) is never selected. */
-  is_currently_rented_out: boolean;
   watched: boolean;
   last_updated: string;
 }

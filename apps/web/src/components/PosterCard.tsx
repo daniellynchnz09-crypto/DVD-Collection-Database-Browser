@@ -23,8 +23,14 @@ export function PosterCard({
    * "as <character> / Director" was cut off on one truncated line). */
   stackedCaption?: boolean;
 }) {
-  const widths = { sm: "w-28 sm:w-32", md: "w-32 sm:w-40", lg: "w-40 sm:w-52" } as const;
-  const sizes = { sm: "128px", md: "(max-width: 640px) 128px, 160px", lg: "(max-width: 640px) 160px, 208px" } as const;
+  // Scaled by the per-device Poster size setting (--poster-scale, globals.css / lib/preferences.ts).
+  const widths = {
+    sm: "w-[calc(7rem*var(--poster-scale))] sm:w-[calc(8rem*var(--poster-scale))]",
+    md: "w-[calc(8rem*var(--poster-scale))] sm:w-[calc(10rem*var(--poster-scale))]",
+    lg: "w-[calc(10rem*var(--poster-scale))] sm:w-[calc(13rem*var(--poster-scale))]",
+  } as const;
+  // Sized for the Large setting, so a bigger poster never gets a blurry image.
+  const sizes = { sm: "160px", md: "(max-width: 640px) 160px, 200px", lg: "(max-width: 640px) 200px, 260px" } as const;
 
   return (
     <Link href={card.href} className={`group block shrink-0 ${widths[size]} outline-none`} title={card.title}>

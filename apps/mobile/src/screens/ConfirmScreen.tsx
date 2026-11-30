@@ -34,7 +34,9 @@ import {
   looksLikeNonMediaCategory,
   normalizeTitleForMatch,
   NOT_LISTED_REGION,
+  partOfSeasonNoFromText,
   resolveDiskRegionText,
+  seasonNoFromText,
   splitCutVariantTitle,
 } from "@danflix/shared";
 import { customBurnFormatControls } from "../lib/customBurnFormat";
@@ -740,11 +742,16 @@ export default function ConfirmScreen({
   // (scanResolver.ts's tmdbSeasonGuess), else the number printed on the cover. Pre-fills only,
   // applied when the cover reads as a TV release.
   const coverSaysTv = coverAnalysis.some((a) => a.analysis.mediaType === "TV Series");
+  // Raw UPC listing text ("Sex and the City: The Complete Sixth Season, Part 1") as a last
+  // resort below the cover photo's own LLM read - found live 2026-11-25, a scan whose listing
+  // plainly named both but whose cover-photo read only caught the season.
   const coverSeasonGuess =
     scan.resolved_candidates?.tmdbSeasonGuess?.seasonNumber ??
     coverAnalysis.map((a) => a.analysis.seasonNumber).find((n) => n != null) ??
-    null;
-  const coverPartGuess = coverAnalysis.map((a) => a.analysis.partNumber).find((n) => n != null) ?? null;
+    (upcProduct?.title ? seasonNoFromText(upcProduct.title) : null);
+  const coverPartGuess =
+    coverAnalysis.map((a) => a.analysis.partNumber).find((n) => n != null) ??
+    (upcProduct?.title ? partOfSeasonNoFromText(upcProduct.title) : null);
   const coverEpisodeCountGuess = coverAnalysis.map((a) => a.analysis.episodeCount).find((n) => n != null) ?? null;
   // Banner-implied extra discs read directly off the user's own cover photo (added
   // 2026-09-29, alongside coverVision.ts's own extraDiscs/specialFeaturesListed fields) -
@@ -1985,7 +1992,7 @@ export default function ConfirmScreen({
         clearConfirmDraft(scan.id);
         Alert.alert(
           "Saved offline",
-          "You're offline, so this entry hasn't been added to the database yet. It's been saved on this device and will be submitted automatically (including the normal checks and Estimated Value lookup) once your internet connection is back.",
+          "You're offline - this entry is saved on your device and will submit automatically once you're back online.",
           [{ text: "OK", onPress: onBack }]
         );
         return;
@@ -2628,9 +2635,6 @@ export default function ConfirmScreen({
     const matchCandidates: ExistingTitleCandidate[] =
       collectionMatchCheck.status === "auto" ? [collectionMatchCheck.match] : collectionMatchCheck.candidates;
     const chosenMatch = matchCandidates.find((c) => c.unique_id === chosenCollectionMatchId) ?? null;
-    const overlapCount = chosenMatch
-      ? collectionMembers.filter((m) => (chosenMatch.existingMemberTitles ?? []).some((e) => memberMatchesExisting(m, e))).length
-      : 0;
 
     return (
       <ScrollView
@@ -2680,14 +2684,6 @@ export default function ConfirmScreen({
             <Text style={styles.body}>
               {chosenMatch.barcode_id ? `Barcode already on file: ${chosenMatch.barcode_id}.` : "No barcode on file yet."}
             </Text>
-            {(chosenMatch.existingMemberTitles?.length ?? 0) > 0 && (
-              <Text style={styles.hint}>
-                {overlapCount} of the {chosenMatch.existingMemberTitles?.length} title
-                {chosenMatch.existingMemberTitles?.length === 1 ? "" : "s"} already in it match{overlapCount === 1 ? "es" : ""} a
-                title you just added - those will be overwritten in place, and any of your new titles it doesn&apos;t
-                already have will be added to it.
-              </Text>
-            )}
           </View>
         )}
 
@@ -2941,10 +2937,6 @@ export default function ConfirmScreen({
               <View style={styles.section}>
                 <Text style={styles.label}>Distributor (optional)</Text>
                 <SearchableModalInput value={studio} onChangeText={setStudio} options={fieldOptions?.studio ?? []} />
-                <Text style={styles.hint}>
-                  Only used if no single studio turns out to be common among the titles you add below - the box&apos;s
-                  own publisher (e.g. Universal), not any one film&apos;s original production company.
-                </Text>
               </View>
               <TouchableOpacity style={styles.checkboxRow} onPress={toggleWatchedCollectionDisc}>
                 <View style={[styles.checkbox, watchedDisc && styles.checkboxChecked]}>
@@ -2958,12 +2950,6 @@ export default function ConfirmScreen({
                 </View>
                 <Text style={styles.checkboxLabel}>Watched Collection (every film in this set watched)</Text>
               </TouchableOpacity>
-              <Text style={styles.hint}>
-                Checking either box above marks every title already added the same way. Set this before adding
-                titles and their own Watched/Watched Disc checkboxes won&apos;t even be asked - they&apos;ll
-                already match. Each title's own checkboxes still show up afterward in the list below, in case one
-                title genuinely differs.
-              </Text>
             </>
           );
           const collectionCommonFormats = (fieldOptions?.format ?? []).filter((f) => /^(dvd|blu-?ray|4k uhd blu-?ray)$/i.test(f.trim()));
@@ -2980,10 +2966,6 @@ export default function ConfirmScreen({
                   onFocusScroll={scrollFieldIntoView}
                 />
                 {customBurnCheckbox}
-                <Text style={styles.hint}>
-                  Each title below also gets its own Format, in case any title's discs differ from
-                  the rest.
-                </Text>
               </View>
               <View style={styles.section}>
                 <Text style={styles.label}>Disk Region</Text>
@@ -3002,10 +2984,6 @@ export default function ConfirmScreen({
                   options={fieldOptions?.animationOrLiveAction ?? []}
                   onFocusScroll={scrollFieldIntoView}
                 />
-                <Text style={styles.hint}>
-                  For an animated set, type or pick the style (e.g. 2D 3D Hybrid Animation). Leave blank and each
-                  title uses what TMDb says, with the collection taking the shared value (or Hybrid if they differ).
-                </Text>
               </View>
               <View style={[styles.section, styles.row]}>
                 <Text style={styles.label}>Steelbook</Text>
@@ -3032,10 +3010,6 @@ export default function ConfirmScreen({
                   placeholder="e.g. 2"
                   placeholderTextColor="#8193ab"
                 />
-                <Text style={styles.hint}>
-                  Every physical disc in the box, the collection&apos;s own bonus disc included. Each title you add
-                  below then just ticks which of these discs it&apos;s on.
-                </Text>
               </View>
               <View style={[styles.section, styles.row]}>
                 <Text style={styles.label}>Special Features (a bonus disc for the whole collection)</Text>
@@ -3273,11 +3247,6 @@ export default function ConfirmScreen({
             <>
               {previewCollectionName !== "" && (
                 <Text style={styles.hint}>Will be saved as: {previewCollectionName}</Text>
-              )}
-              {collectionMembers.some((m) => !m.discNumbers.trim()) && (
-                <Text style={styles.hint}>
-                  Some titles were matched automatically from the collection name - tap Edit on each to tick which disc(s) it&apos;s on (set the Total Disc Count above first).
-                </Text>
               )}
               {collectionMembers.map((m) => (
                 <View key={m.key} style={styles.section}>
@@ -3609,20 +3578,13 @@ export default function ConfirmScreen({
             resizeMode="contain"
             onError={() => setScannedImageSourceIndex((i) => i + 1)}
           />
-          <Text style={styles.hint}>
-            {scannedImageSource.isCoverPhoto
-              ? "Your own front cover photo from this scan - this is what gets saved as the case image. Compare it against the candidates below to confirm the specific release. If it's cropped wrong, that's worth flagging."
-              : "Compare this against the candidates below - it's a photo of the actual listing, not a generic poster, so it's the best way to confirm the specific release. Shown auto-cropped (same crop that gets saved) - if it's cropped wrong, that's worth flagging."}
-          </Text>
         </View>
       )}
       {listingTextExtraction && (listingTextExtraction.title || listingTextExtraction.actors.length > 0) && (
         <View style={styles.section}>
           <Text style={styles.label}>AI-parsed from listing text</Text>
           <Text style={styles.hint}>
-            The plain listing text search found nothing, so this was pulled out by an AI model as a
-            fallback - shown for transparency, not treated as confirmed.
-            {listingTextExtraction.title ? `\nTitle: ${listingTextExtraction.title}` : ""}
+            {listingTextExtraction.title ? `Title: ${listingTextExtraction.title}` : ""}
             {listingTextExtraction.actors.length > 0 ? `\nCast mentioned: ${listingTextExtraction.actors.join(", ")}` : ""}
           </Text>
         </View>
@@ -3651,10 +3613,6 @@ export default function ConfirmScreen({
               {autoMatchedCandidate.Runtime ? ` · ${autoMatchedCandidate.Runtime}` : ""}
             </Text>
           </View>
-          <Text style={styles.hint}>
-            The scanned item's own photo was compared against every candidate's poster - this one
-            matched clearly. Still worth a glance before confirming.
-          </Text>
           <TouchableOpacity style={styles.textButton} onPress={handleNotThisItem}>
             <Text style={styles.textButtonText}>Not this item - show what it was compared against</Text>
           </TouchableOpacity>
@@ -3662,10 +3620,6 @@ export default function ConfirmScreen({
       ) : candidates.length > 0 ? (
         <View style={styles.section}>
           <Text style={styles.label}>Best match</Text>
-          <Text style={styles.hint}>
-            Compare the cover art before picking - different releases of the same film (special
-            editions, re-releases) often look different but OMDB's text alone won&apos;t tell them apart.
-          </Text>
           {mainCandidates.length > 0 && (
             <FlatList
               horizontal
@@ -3687,7 +3641,7 @@ export default function ConfirmScreen({
             <View style={styles.section}>
               <TouchableOpacity style={styles.textButton} onPress={() => setShowExtras((prev) => !prev)}>
                 <Text style={styles.textButtonText}>
-                  {showExtras ? "Hide" : "Show"} Extras ({extraCandidates.length}) - making-of/behind-the-scenes/special-screening results that share this title
+                  {showExtras ? "Hide" : "Show"} Extras ({extraCandidates.length}) - other results sharing this title
                 </Text>
               </TouchableOpacity>
               {showExtras && (
@@ -4306,8 +4260,7 @@ export default function ConfirmScreen({
       {existingMatch && (
         <Text style={styles.hint}>
           This barcode already matches your entry for &quot;{existingMatch.title}&quot; - fields
-          below are pre-filled from it. Add or edit anything new, then Confirm to choose whether
-          to overwrite it, add it as a genuinely separate entry, or reject this scan.
+          below are pre-filled from it.
         </Text>
       )}
             <Text style={styles.hint}>Everything below is pre-filled. Tap a line to change it right here, or just Save.</Text>

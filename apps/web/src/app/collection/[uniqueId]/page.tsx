@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { AdminDiscControls } from "@/components/admin/AdminDiscControls";
 import { Badge, Panel, Section } from "@/components/Panel";
 import { PosterImage } from "@/components/PosterImage";
 import { RelatedLinks, type RelatedLink } from "@/components/title/RelatedLinks";
@@ -101,7 +102,6 @@ export default async function CollectionPage(props: PageProps<"/collection/[uniq
           <div className="flex flex-wrap gap-1.5">
             {row.special_features ? <Badge>Special features</Badge> : <Badge tone="muted">No special features</Badge>}
             {row.steelbook ? <Badge>Steelbook</Badge> : null}
-            {row.is_currently_rented_out ? <Badge tone="signal">Currently rented out</Badge> : null}
           </div>
           <Panel title="Set data">
             <FactList
@@ -126,6 +126,9 @@ export default async function CollectionPage(props: PageProps<"/collection/[uniq
           </Panel>
         </TitleHero>
       </Container>
+
+      {/* Signed-in admins only: rental status and Disc Condition for the whole set. */}
+      <AdminDiscControls uniqueId={row.unique_id} />
 
       {row.release_variant_note?.trim() ? (
         <Container>

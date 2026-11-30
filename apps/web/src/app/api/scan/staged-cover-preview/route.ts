@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSupabaseServerClient } from "@/lib/supabaseServer";
-import { downloadStagedCoverPhoto, STAGED_COVER_PATH_PATTERN } from "@danflix/backend";
+import { downloadStagedCoverPhoto, shrinkForStorage, STAGED_COVER_PATH_PATTERN } from "@danflix/backend";
 import { IMAGE_RESPONSE_SECURITY_HEADERS, requireScanSecretHeaderOrQuery } from "@/lib/scanAuth";
 
 /**
@@ -33,7 +33,13 @@ export async function GET(request: Request) {
   // Only a raster image type is echoed back (2026-10-07) - the stored type came from the upload
   // request, so anything else is served as plain JPEG rather than trusted.
   const contentType = /^image\/(jpeg|png|webp)$/i.test(staged.contentType) ? staged.contentType : "image/jpeg";
-  return new NextResponse(new Uint8Array(staged.bytes), {
+  // Shrunk before sending (2026-11-27) - the staged copy is the raw, full-resolution camera
+  // photo (several MB), but this is only ever displayed as a small on-screen preview; found
+  // live, this download+proxy+transfer round trip was taking several seconds per photo purely
+  // from moving that many bytes. Same resize this photo would get anyway if promoted to a
+  // permanent case image (promoteStagedCoverToCaseImage), so the preview still looks identical.
+  const bytes = await shrinkForStorage(staged.bytes, contentType);
+  return new NextResponse(new Uint8Array(bytes), {
     headers: { "Content-Type": contentType, "Cache-Control": "no-store", ...IMAGE_RESPONSE_SECURITY_HEADERS },
   });
 }

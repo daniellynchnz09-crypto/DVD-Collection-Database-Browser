@@ -337,8 +337,7 @@ export default function ScannerScreen({
               />
             </View>
             <Text style={styles.settingHint}>
-              Off: a barcode spotted while you photograph the covers is added to the scan automatically when you tap
-              Done (each one uses a UPC lookup credit). On: a barcode is only added when you tap Capture Barcode.
+              On: barcode only added via Capture Barcode. Off: added automatically at Done (uses a lookup credit).
             </Text>
             {upcRemaining !== null && <Text style={styles.settingHint}>UPC lookups left today: {upcRemaining}</Text>}
             <TouchableOpacity style={styles.button} onPress={() => setShowSettings(false)}>
@@ -355,7 +354,7 @@ export default function ScannerScreen({
           {session.barcode && <Text style={styles.captured}>Barcode captured: {session.barcode}</Text>}
           {!session.barcode && autoBarcode && autoBarcodeEnabled && (
             <View style={styles.autoBarcodeRow}>
-              <Text style={styles.captured}>Barcode found on the case: {autoBarcode} - added when you tap Done</Text>
+              <Text style={styles.captured}>Found: {autoBarcode} (adds at Done)</Text>
               <TouchableOpacity style={styles.textButtonDanger}
                 onPress={() => {
                   setDismissedAutoBarcode(autoBarcode);
@@ -413,7 +412,7 @@ export default function ScannerScreen({
         </View>
       ) : (
         <View style={[styles.overlay, { paddingBottom: 20 + insets.bottom }]}>
-          <Text style={styles.hint}>Point the camera at the front or back cover, then tap Capture</Text>
+          <Text style={styles.hint}>Point the camera at the front or back cover</Text>
           {coverBusy ? (
             <Text style={styles.countdown}>Capturing...</Text>
           ) : (

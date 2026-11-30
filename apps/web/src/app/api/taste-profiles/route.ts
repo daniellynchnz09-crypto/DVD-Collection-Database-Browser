@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
-import { requireOwnerPasscode } from "@/lib/ownerAuth";
+import { requireViewer } from "@/lib/auth/session";
 import { getSupabaseServerClient } from "@/lib/supabaseServer";
 import { nameTaken, readProfileBody, writeError } from "./shared";
 
-/** Creates a taste profile (owner passcode required - see lib/ownerAuth.ts). */
+/** Creates a taste profile (admins only - lib/auth/session.ts). */
 export async function POST(request: Request) {
-  const denied = requireOwnerPasscode(request);
-  if (denied) return denied;
+  const auth = await requireViewer(request, "admin");
+  if ("response" in auth) return auth.response;
   const body = await readProfileBody(request);
   if (body instanceof NextResponse) return body;
 

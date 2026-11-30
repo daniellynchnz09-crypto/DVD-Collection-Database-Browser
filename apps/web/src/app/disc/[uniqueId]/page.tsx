@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
+import { AdminDiscControls } from "@/components/admin/AdminDiscControls";
 import { Badge, Panel, Section } from "@/components/Panel";
 import { PosterCard } from "@/components/PosterCard";
 import { ScrollRow } from "@/components/ScrollRow";
@@ -71,7 +72,6 @@ export default async function DiscPage(props: PageProps<"/disc/[uniqueId]">) {
       eyebrow={[row.movie_or_tv, format].filter(Boolean).join(" // ")}
       backdrop={disc.poster ?? disc.caseImage}
       tmdbAttribution={!!disc.metadata || disc.poster?.source === "tmdb"}
-      actions={row.is_currently_rented_out ? <Badge tone="signal">Rented out</Badge> : null}
     >
       <Container>
         <TitleHero image={heroImage} imageAlt={title} aspect={frameAspect(heroImage, disc.row.format)}>
@@ -84,7 +84,6 @@ export default async function DiscPage(props: PageProps<"/disc/[uniqueId]">) {
           <div className="flex flex-wrap gap-1.5">
             {row.special_features ? <Badge>Special features</Badge> : <Badge tone="muted">No special features</Badge>}
             {row.steelbook ? <Badge>Steelbook</Badge> : null}
-            {row.is_currently_rented_out ? <Badge tone="signal">Currently rented out</Badge> : null}
           </div>
           <Panel title="Disc data" bodyClassName="p-4">
             <FactList
@@ -109,6 +108,9 @@ export default async function DiscPage(props: PageProps<"/disc/[uniqueId]">) {
           </Panel>
         </TitleHero>
       </Container>
+
+      {/* Signed-in admins only: rental status and Disc Condition (renders nothing for visitors). */}
+      <AdminDiscControls uniqueId={row.unique_id} />
 
       {row.release_variant_note?.trim() ? (
         <Container>

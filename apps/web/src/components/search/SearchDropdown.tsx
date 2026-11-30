@@ -4,6 +4,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { SearchGroup, SearchHit, SearchKind } from "@/lib/catalog/search";
+import { SORTS } from "@/lib/catalog/searchFilters";
+import { readPreferences } from "@/lib/preferences";
 
 /** /api/search's compact response (image trimmed to what the dropdown renders). */
 export type DropdownHit = Omit<SearchHit, "image"> & { image: { src: string; unoptimized: boolean } | null };
@@ -26,7 +28,10 @@ export function pickShownResults(results: DropdownResults | null, query: string,
 export function dropdownOptionHrefs(results: DropdownResults | null, query: string, minLength: number): string[] {
   if (query.length < minLength) return [];
   const hrefs = (results?.groups ?? []).flatMap((g) => g.hits.map((h) => h.href));
-  hrefs.push(`/search?q=${encodeURIComponent(query)}`);
+  // "See all results" starts with the per-device default sort (Settings > Site settings).
+  const sort = typeof window !== "undefined" ? readPreferences().searchSort : "";
+  const sortParam = sort && SORTS.some((s) => s.value === sort) ? `&sort=${encodeURIComponent(sort)}` : "";
+  hrefs.push(`/search?q=${encodeURIComponent(query)}${sortParam}`);
   return hrefs;
 }
 

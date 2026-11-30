@@ -8,6 +8,8 @@ import { ScrollRow } from "../ScrollRow";
  */
 export function HomeRow({ row, preloadCount = 0 }: { row: HomeRowData; preloadCount?: number }) {
   return (
+    // data-home-row: Settings > Site settings can hide rows by id prefix (lib/preferences.ts).
+    <div data-home-row={row.id}>
     <ScrollRow
       label={row.label}
       title={<span title={row.fullTitle}>{row.title}</span>}
@@ -19,6 +21,7 @@ export function HomeRow({ row, preloadCount = 0 }: { row: HomeRowData; preloadCo
       ))}
       <RowEnd count={row.cards.length} />
     </ScrollRow>
+    </div>
   );
 }
 

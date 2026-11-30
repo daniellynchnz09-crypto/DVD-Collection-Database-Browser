@@ -9,7 +9,7 @@ import { parseFilters, type SearchFilters } from "./searchFilters";
  * e.g. "genre=Horror&genre=!Comedy&rt=70-", re-parsed and validated on every read. Choosing several in
  * search shows only titles that pass every one of them - the "middle ground" in WEB APP
  * DESIGN.md. Read with the anon client like the rest of the catalogue; writes go through
- * /api/taste-profiles, which needs the owner passcode.
+ * /api/taste-profiles, which needs an admin sign-in.
  */
 
 export interface TasteProfile {

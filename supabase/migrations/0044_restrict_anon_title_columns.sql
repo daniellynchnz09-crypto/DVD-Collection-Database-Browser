@@ -10,9 +10,15 @@
 -- titles: table-level SELECT is swapped for a column-level grant of every column EXCEPT the
 -- private ones. Built from information_schema rather than a hand-written column list because
 -- the private and public projects don't have identical columns (some migrations are
--- private-only), and so future columns are covered by re-running this block. Any NEW column
--- added later is NOT visible to anon until it's granted - re-run this migration (it's
--- idempotent) after adding a column that should be public.
+-- private-only). Any NEW column added later is NOT visible to anon until it's granted.
+--
+-- DO NOT RE-RUN THIS BLOCK (warning added 2026-12-01). It was first written to be re-run after
+-- adding a public column, but it resets anon's access to "every column except the six below",
+-- which silently undoes every later column grant and revoke: re-running it on 2026-12-01 made
+-- columns that a later migration had hidden readable again, and hid one that a later migration
+-- had granted (both put right the same day). Grant a new public column on its own instead, e.g.
+-- `grant select (scanned) on public.titles to anon;` (as 0046 does), and hide a column with its
+-- own `revoke select (...)` (as 0057 does).
 --
 -- pending_scans: no anon read at all. The scanner app now reads it through the scan-secret-gated
 -- /api/scan/pending route, and its Rented By suggestions through /api/scan/rented-by-options.

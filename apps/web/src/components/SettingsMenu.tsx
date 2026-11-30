@@ -1,13 +1,41 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { isAdminRole, type Role } from "@/lib/auth/types";
+import { signOut, useViewer } from "@/lib/auth/useViewer";
 
-/** Settings entries - WEB APP DESIGN.md: only "Direct Database Access" for now. */
-const ITEMS = [{ href: "/admin", label: "Direct Database Access" }] as const;
+/**
+ * Settings entries (2026-12-01). Everyone gets the per-device display settings and Sign in.
+ * Signed-in admins also get the editing tools; only the owner gets Accounts. The pages and
+ * their API routes check the role again on the server - hiding a link isn't the protection.
+ */
+interface MenuItem {
+  href: string;
+  label: string;
+  /** Lowest role that sees it; omitted = everyone. */
+  need?: "admin" | "owner";
+}
+
+const ITEMS: MenuItem[] = [
+  { href: "/settings", label: "Site settings" },
+  { href: "/admin", label: "Direct Database Access", need: "admin" },
+  { href: "/admin/rentals", label: "Rental Dashboard", need: "admin" },
+  { href: "/admin/accounts", label: "Accounts", need: "owner" },
+];
+
+function canSee(item: MenuItem, role: Role | null): boolean {
+  if (!item.need) return true;
+  if (item.need === "owner") return role === "owner";
+  return isAdminRole(role);
+}
 
 export function SettingsMenu() {
   const [open, setOpen] = useState(false);
+  const { viewer } = useViewer();
+  const router = useRouter();
+  const items = ITEMS.filter((item) => canSee(item, viewer?.role ?? null));
   const root = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -47,8 +75,14 @@ export function SettingsMenu() {
       {open ? (
         <div role="menu" className="panel clip-corner absolute right-0 z-50 mt-2 w-64 backdrop-blur-md">
           <div className="chrome-bar label-tech px-3 py-1.5 text-chrome-hi">Settings</div>
+          {viewer ? (
+            <p className="label-tech border-b border-rule px-3 py-1.5 text-mist">
+              Signed in as <span className="text-accent-hi">{viewer.name}</span>
+              {viewer.role === "admin" ? <span className="text-mist-dim">{" // admin"}</span> : null}
+            </p>
+          ) : null}
           <ul className="p-1.5">
-            {ITEMS.map((item) => (
+            {items.map((item) => (
               <li key={item.href}>
                 <Link
                   role="menuitem"
@@ -56,16 +90,49 @@ export function SettingsMenu() {
                   onClick={() => setOpen(false)}
                   className="clip-corner-sm flex items-center gap-2 px-3 py-2 text-sm text-chrome hover:bg-accent-deep hover:text-accent-hi focus-visible:bg-accent-deep"
                 >
-                  <svg aria-hidden viewBox="0 0 8 10" className="h-2.5 w-2 fill-accent">
-                    <polygon points="0,0 8,5 0,10" />
-                  </svg>
+                  <MenuArrow />
                   {item.label}
                 </Link>
               </li>
             ))}
+            <li className="mt-1 border-t border-rule pt-1">
+              {viewer ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={async () => {
+                    setOpen(false);
+                    await signOut();
+                    router.refresh();
+                  }}
+                  className="clip-corner-sm flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-chrome hover:bg-accent-deep hover:text-accent-hi focus-visible:bg-accent-deep"
+                >
+                  <MenuArrow />
+                  Sign out
+                </button>
+              ) : (
+                <Link
+                  role="menuitem"
+                  href="/sign-in"
+                  onClick={() => setOpen(false)}
+                  className="clip-corner-sm flex items-center gap-2 px-3 py-2 text-sm text-chrome hover:bg-accent-deep hover:text-accent-hi focus-visible:bg-accent-deep"
+                >
+                  <MenuArrow />
+                  Sign in
+                </Link>
+              )}
+            </li>
           </ul>
         </div>
       ) : null}
     </div>
+  );
+}
+
+function MenuArrow() {
+  return (
+    <svg aria-hidden viewBox="0 0 8 10" className="h-2.5 w-2 fill-accent">
+      <polygon points="0,0 8,5 0,10" />
+    </svg>
   );
 }
