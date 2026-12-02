@@ -72,17 +72,51 @@ export async function generateGeminiJson(parts: unknown[], generationConfig: Rec
   return (await generateGeminiJsonWithModel(parts, generationConfig))?.text ?? null;
 }
 
+export interface GeminiRequestOptions {
+  /**
+   * The models whose answer this caller actually needs (the crop box trusts only the Gemini
+   * models, not Gemma). When every one of them is only briefly unavailable - a per-minute limit
+   * or a blip, back within `maxWaitMs` - wait for the first to come back instead of falling
+   * straight through to a model the caller can't use. Added 2026-12-02: one cover in a 20-disc
+   * batch was stored uncropped because both Gemini models were skipped for a moment and Gemma
+   * answered instead; the same photo cropped correctly on every retry.
+   */
+  preferModel?: (model: string) => boolean;
+  maxWaitMs?: number;
+}
+
+type ChainResult = { answer: { text: string; model: string } | null; done: boolean };
+
 /** generateGeminiJson, plus which model in the chain answered - for callers that trust some
  * answers only from the stronger models (Gemma's crop boxes were 4/9 in testing, 2026-10-06). */
 export async function generateGeminiJsonWithModel(
   parts: unknown[],
-  generationConfig: Record<string, unknown>
+  generationConfig: Record<string, unknown>,
+  options: GeminiRequestOptions = {}
 ): Promise<{ text: string; model: string } | null> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return null;
   const body = JSON.stringify({ contents: [{ parts }], generationConfig });
+  const chain = modelChain();
+  const { preferModel, maxWaitMs = 0 } = options;
+  if (!preferModel) return (await tryModels(chain, body, apiKey)).answer;
 
-  for (const model of modelChain()) {
+  const preferred = chain.filter(preferModel);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const result = await tryModels(preferred, body, apiKey);
+    if (result.done) return result.answer;
+    const wait = Math.min(...preferred.map((m) => skipUntil.get(m) ?? 0)) - Date.now();
+    if (attempt > 0 || wait <= 0 || wait > maxWaitMs) break;
+    console.warn(`[gemini] Waiting ${Math.ceil(wait / 1000)}s for ${preferred.join(" / ")} rather than falling back.`);
+    await new Promise((resolve) => setTimeout(resolve, wait));
+  }
+  return (await tryModels(chain.filter((m) => !preferred.includes(m)), body, apiKey)).answer;
+}
+
+/** Tries each model in turn. `done` is true once a model answered (even with unusable text);
+ * false when every model was skipped, refused or unreachable. */
+async function tryModels(models: string[], body: string, apiKey: string): Promise<ChainResult> {
+  for (const model of models) {
     if ((skipUntil.get(model) ?? 0) > Date.now()) continue;
     await paceModel(model);
     try {
@@ -94,7 +128,11 @@ export async function generateGeminiJsonWithModel(
         body,
       });
       if (res.status === 429 || res.status === 404 || res.status >= 500) {
-        skipUntil.set(model, Date.now() + (res.status === 429 ? retryDelayMs(await res.text()) : 60_000));
+        const skipMs = res.status === 429 ? retryDelayMs(await res.text()) : 60_000;
+        skipUntil.set(model, Date.now() + skipMs);
+        // Logged since 2026-12-02 - these skips used to be silent, so a missed crop couldn't be
+        // traced back to the refusal that caused it.
+        console.warn(`[gemini] ${model} answered ${res.status}; skipping it for ${Math.round(skipMs / 1000)}s.`);
         continue;
       }
       // Anything else (e.g. a 400 for an option one model lacks) - try the next model.
@@ -106,10 +144,11 @@ export async function generateGeminiJsonWithModel(
         .join("");
       const start = text.indexOf("{");
       const end = text.lastIndexOf("}");
-      return start >= 0 && end > start ? { text: text.slice(start, end + 1), model } : null;
-    } catch {
+      return { answer: start >= 0 && end > start ? { text: text.slice(start, end + 1), model } : null, done: true };
+    } catch (err) {
+      console.warn(`[gemini] ${model} request failed: ${(err as Error).message}`);
       continue;
     }
   }
-  return null;
+  return { answer: null, done: false };
 }

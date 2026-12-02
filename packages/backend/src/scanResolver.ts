@@ -187,11 +187,15 @@ async function analyzeStagedCoverPhotos(
     // (2026-10-06 - was two separate requests; see detectCoverOrientationAndBox). Since
     // 2026-10-07 all of it runs on one decoded copy of the photo, encoded once at the end
     // (straightenAndCropCoverPhoto) instead of a full decode/encode per step.
-    const { bytes, changed } = await straightenAndCropCoverPhoto(
-      staged.bytes,
-      staged.contentType,
-      detectCoverOrientationAndBoxFromPreviews
-    );
+    const { bytes, changed } = await straightenAndCropCoverPhoto(staged.bytes, staged.contentType, async (previews) => {
+      const located = await detectCoverOrientationAndBoxFromPreviews(previews);
+      // Logged since 2026-12-02 so an uncropped cover can be traced (see geminiRequest.ts's
+      // own skip log for the usual cause).
+      if (!located?.box) {
+        console.warn(`[cover-crop] ${stagedPath} kept uncropped: ${located ? "no case box in the answer" : "no usable answer"}.`);
+      }
+      return located;
+    });
 
     if (changed) await replaceStagedCoverPhoto(supabase, stagedPath, bytes, staged.contentType);
 
@@ -212,6 +216,32 @@ function pickCoverDerivedTitle(analyses: StagedCoverAnalysis[]): string | null {
     analyses.find((a) => a.analysis.title)?.analysis.title ??
     null
   );
+}
+
+const normalizeTitle = (t: string) => t.trim().toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/**
+ * The film's own title when the cover is ONE film sold under a series banner, else null
+ * (2026-12-02). Found on a real batch: Universal's "The Carry On Collection" prints that banner
+ * across the top of each single film's case, so the front read came back titled "The Carry On
+ * Collection" (listing just the one film) while the back read "Carry on Cowboy". The front title
+ * won (pickCoverDerivedTitle), "Collection" made it a box set, and 9 of 10 such discs fell to
+ * "needs manual" with no film search at all. A real box set lists 2+ films somewhere, or its
+ * other side repeats the set's name, so this only fires when:
+ *   - some photo's title reads like a collection name, and
+ *   - no photo lists 2+ member titles, and
+ *   - every other titled photo (and the lone listed member, if any) names the same one film.
+ */
+function pickSeriesBannerSingleTitle(analyses: StagedCoverAnalysis[]): string | null {
+  const titles = analyses.map((a) => a.analysis.title).filter((t): t is string => Boolean(t?.trim()));
+  if (!titles.some((t) => looksLikeCollection(t))) return null;
+  const members = pickCoverDerivedMemberTitles(analyses) ?? [];
+  if (members.length >= 2) return null;
+  const specific = [...titles.filter((t) => !looksLikeCollection(t)), ...members.filter((t) => !looksLikeCollection(t))];
+  if (specific.length === 0) return null;
+  if (new Set(specific.map(normalizeTitle)).size !== 1) return null;
+  // Prefer a photo's own title (the back's) over the member list's copy of it.
+  return titles.find((t) => !looksLikeCollection(t)) ?? specific[0];
 }
 
 /** A box set's own member-title list (added 2026-09-30) - originally took just the first
@@ -312,11 +342,15 @@ export async function resolvePendingScansBatch(
       const coverAnalysis = await analyzeStagedCoverPhotos(supabase, stagedCoverPaths);
       const geminiRanOutAt = stagedCoverPaths.length > 0 ? geminiUnavailableUntil() : null;
       if (geminiRanOutAt) throw new DeferScan(geminiRanOutAt, "Gemini ran out of quota while reading the cover photos");
-      const coverDerivedTitle = pickCoverDerivedTitle(coverAnalysis);
+      // One film sold under a series banner ("The Carry On Collection" across the top of a
+      // single film's own case) - see pickSeriesBannerSingleTitle. When found, that film's title
+      // drives the search and the disc is NOT treated as a box set.
+      const seriesBannerTitle = pickSeriesBannerSingleTitle(coverAnalysis);
+      const coverDerivedTitle = seriesBannerTitle ?? pickCoverDerivedTitle(coverAnalysis);
       // The box set's own member titles, when the cover actually lists them (see
       // pickCoverDerivedMemberTitles's own comment) - ConfirmScreen.tsx's Collection flow shows
       // these as tappable suggestion chips, never auto-added.
-      const coverDerivedMemberTitles = pickCoverDerivedMemberTitles(coverAnalysis);
+      const coverDerivedMemberTitles = seriesBannerTitle ? null : pickCoverDerivedMemberTitles(coverAnalysis);
       // Added 2026-09-30, per the user's own explicit request: a cover photo's own printed title
       // ("The Alfred Hitchcock Classics Collection") is just as real a collection signal as a UPC
       // listing's title text, but nothing checked it before now - `isCollection` below only ever
@@ -457,7 +491,9 @@ export async function resolvePendingScansBatch(
       // comment in titleParsing.ts for the real case this was found from). The full cleaned
       // title (base + cut, when a cut was found) is what ConfirmScreen separately offers as the
       // release_name pre-fill - not threaded through here, since that's purely a UI concern.
-      const isCollection = looksLikeCollection(upcProduct.title) || coverLooksLikeCollection;
+      // A series-banner single film can carry the banner in its listing text too ("The Carry On
+      // Collection - Carry On Cowboy"), so the cover's single-film reading wins over the keyword.
+      const isCollection = (!seriesBannerTitle && looksLikeCollection(upcProduct.title)) || coverLooksLikeCollection;
       // A listing's year is the disc's own home-video release year, not necessarily the
       // film's - but home video always follows theatrical release, so it's a valid upper
       // bound: no film released after this year could already have a disc for it. Computed

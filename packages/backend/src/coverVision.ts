@@ -498,6 +498,10 @@ export async function detectCoverOrientationAndBoxFromPreviews(previews: Buffer[
   });
 
   try {
+    // The crop box is only trusted from the Gemini models (below), so a brief Gemini outage
+    // waits up to a minute and a bit (a 429/5xx skip is at least 60s) rather than letting Gemma
+    // answer and the photo be stored uncropped (2026-12-02).
+    const geminiOnly = { preferModel: (m: string) => !m.startsWith("gemma"), maxWaitMs: 75_000 };
     const answer = await generateGeminiJsonWithModel(parts, {
       temperature: 0,
       responseMimeType: "application/json",
@@ -519,7 +523,7 @@ export async function detectCoverOrientationAndBoxFromPreviews(previews: Buffer[
         required: ["textSeen", "A", "B", "C", "D", "upright", "caseFound", "xMin", "yMin", "xMax", "yMax"],
         propertyOrdering: ["textSeen", "A", "B", "C", "D", "upright", "caseFound", "xMin", "yMin", "xMax", "yMax"],
       },
-    });
+    }, geminiOnly);
     if (!answer) return null;
     const parsed = JSON.parse(answer.text) as Record<string, unknown>;
     const pick = parsed.upright as keyof typeof VERSION_DEGREES | undefined;
