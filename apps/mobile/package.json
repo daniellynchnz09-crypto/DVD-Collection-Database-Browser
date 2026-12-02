@@ -6,6 +6,7 @@
     "@danflix/shared": "*",
     "@expo-google-fonts/barlow": "^0.4.1",
     "@expo-google-fonts/chakra-petch": "^0.4.1",
+    "@noble/hashes": "^1.8.0",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-native-community/datetimepicker": "9.2.1",
     "@react-native-community/netinfo": "12.0.1",

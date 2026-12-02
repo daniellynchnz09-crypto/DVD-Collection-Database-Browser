@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { autocropImageBuffer, fetchRemoteImage, shrinkForStorage } from "@danflix/backend";
-import { IMAGE_RESPONSE_SECURITY_HEADERS, requireScanSecretHeaderOrQuery } from "@/lib/scanAuth";
+import { IMAGE_RESPONSE_SECURITY_HEADERS, requireScanSecretOrSignedLink } from "@/lib/scanAuth";
 
 /**
  * On-the-fly crop-preview proxy for `ConfirmScreen.tsx`'s "Your scanned item" image (added
@@ -36,14 +36,18 @@ import { IMAGE_RESPONSE_SECURITY_HEADERS, requireScanSecretHeaderOrQuery } from 
  * reliably on both platforms - the header the client still sends is harmless, cheap-to-keep
  * defense in depth for platforms/paths where it does work.
  *
+ * Since 2026-12-02 the query param is a signed link (`exp` + `sig`, see scanAuth.ts's
+ * requireScanSecretOrSignedLink), not the secret itself - the old `secret` param wrote the
+ * scanner secret into every request log line (Bug list #13).
+ *
  * A general scan-pipeline route, not an Estimated Value one - ships in both the public and
  * private builds like every other `/api/scan/*` route, no sanitizer exclusion needed.
  */
 export async function GET(request: Request) {
-  const authError = requireScanSecretHeaderOrQuery(request);
+  const imageUrl = new URL(request.url).searchParams.get("url");
+  const authError = requireScanSecretOrSignedLink(request, "case-image-preview", imageUrl ?? "");
   if (authError) return authError;
 
-  const imageUrl = new URL(request.url).searchParams.get("url");
   if (!imageUrl || !/^https?:\/\//i.test(imageUrl)) {
     return NextResponse.json({ error: "A valid http(s) url query param is required." }, { status: 400 });
   }

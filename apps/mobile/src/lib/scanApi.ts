@@ -1,4 +1,5 @@
 import type { CutInfo } from "@danflix/shared";
+import { signedPreviewParams } from "./signedPreview";
 
 const API_URL = process.env.EXPO_PUBLIC_SCAN_API_URL!;
 const API_SECRET = process.env.EXPO_PUBLIC_SCAN_API_SECRET!;
@@ -71,8 +72,9 @@ export function cancelScanSession(sessionId: string) {
  * discovered after it was already saved). Points at `/api/scan/case-image-preview` (a GET
  * pass-through, nothing cached/stored - see that route's own comment).
  *
- * The secret is passed BOTH ways: as a `secret` query param (the one that actually works) and
- * as the `x-scan-secret` header (kept for parity with every other scan route, and free to keep
+ * Auth is passed BOTH ways: as a signed link in the query string (the one that actually works -
+ * see signedPreview.ts; until 2026-12-02 this was the secret itself, which put it in the server's
+ * request log) and as the `x-scan-secret` header (kept for parity with every other scan route, and free to keep
  * even though it doesn't help here). Found live 2026-09-23: header-only auth silently broke this
  * on-device - React Native's `<Image source={{uri, headers}}>` does not reliably attach custom
  * headers to the real native image-fetch request (confirmed via the web server's own request
@@ -81,7 +83,7 @@ export function cancelScanSession(sessionId: string) {
  * of a picture. The query param is the only channel a native `Image` tag can be trusted to
  * actually deliver on both platforms - see the route's own comment for the full story. */
 export function getCroppedImageSource(imageUrl: string): { uri: string; headers: Record<string, string> } {
-  const params = new URLSearchParams({ url: imageUrl, secret: API_SECRET });
+  const params = new URLSearchParams({ url: imageUrl, ...signedPreviewParams("case-image-preview", imageUrl, API_SECRET) });
   return {
     uri: `${API_URL}/api/scan/case-image-preview?${params.toString()}`,
     headers: { "x-scan-secret": API_SECRET },
@@ -90,9 +92,9 @@ export function getCroppedImageSource(imageUrl: string): { uri: string; headers:
 
 /** Image source for a staged cover photo captured during the scan session (the private
  * staging bucket has no URL of its own) - see `/api/scan/staged-cover-preview`. Same
- * secret-in-query-param reasoning as getCroppedImageSource above. */
+ * signed-link reasoning as getCroppedImageSource above. */
 export function getStagedCoverImageSource(stagedPath: string): { uri: string; headers: Record<string, string> } {
-  const params = new URLSearchParams({ path: stagedPath, secret: API_SECRET });
+  const params = new URLSearchParams({ path: stagedPath, ...signedPreviewParams("staged-cover-preview", stagedPath, API_SECRET) });
   return {
     uri: `${API_URL}/api/scan/staged-cover-preview?${params.toString()}`,
     headers: { "x-scan-secret": API_SECRET },

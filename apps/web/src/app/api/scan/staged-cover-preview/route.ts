@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSupabaseServerClient } from "@/lib/supabaseServer";
 import { downloadStagedCoverPhoto, shrinkForStorage, STAGED_COVER_PATH_PATTERN } from "@danflix/backend";
-import { IMAGE_RESPONSE_SECURITY_HEADERS, requireScanSecretHeaderOrQuery } from "@/lib/scanAuth";
+import { IMAGE_RESPONSE_SECURITY_HEADERS, requireScanSecretOrSignedLink } from "@/lib/scanAuth";
 
 /**
  * Serves a staged cover photo (the private `cover-scan-staging` bucket - see
@@ -13,17 +13,17 @@ import { IMAGE_RESPONSE_SECURITY_HEADERS, requireScanSecretHeaderOrQuery } from 
  * over the listing photo). The staging bucket is private with no fetchable URL, so the photo
  * has to be streamed through here.
  *
- * Same auth as case-image-preview/route.ts: header OR `secret` query param, since a native
+ * Same auth as case-image-preview/route.ts: header OR a signed link (`exp` + `sig`), since a native
  * `<Image>` tag can't be trusted to deliver custom headers (see that route's own comment).
  * `path` is restricted to the exact `sessions/{sessionId}/{uuid}.jpg` shape cover-photo/route.ts
  * writes, so this can't be pointed at anything else in the bucket (or traverse out of it).
  * Nothing cached - staged photos are deleted once their scan reaches a terminal state.
  */
 export async function GET(request: Request) {
-  const authError = requireScanSecretHeaderOrQuery(request);
+  const path = new URL(request.url).searchParams.get("path") ?? "";
+  const authError = requireScanSecretOrSignedLink(request, "staged-cover-preview", path);
   if (authError) return authError;
 
-  const path = new URL(request.url).searchParams.get("path") ?? "";
   if (!STAGED_COVER_PATH_PATTERN.test(path)) {
     return NextResponse.json({ error: "A valid staged cover path is required." }, { status: 400 });
   }

@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 
 /**
@@ -31,14 +31,40 @@ export function requireScanSecret(request: Request): NextResponse | null {
   return checkScanSecret(request.headers.get("x-scan-secret"));
 }
 
+/** The two GET image routes a React Native `<Image>` loads directly. */
+export type SignedPreviewRoute = "case-image-preview" | "staged-cover-preview";
+
+// The furthest ahead a signed link may expire. The app signs ~10-15 minutes ahead; anything
+// further is refused, so a leaked link can never be made long-lived.
+const MAX_SIGNED_LINK_SECONDS = 60 * 60;
+
 /**
- * Header OR `secret` query param - only for the two GET image routes a React Native `<Image>`
- * loads directly (case-image-preview, staged-cover-preview), since a native image fetch on
- * Android doesn't reliably send custom headers (see case-image-preview/route.ts). Every other
- * scan route stays header-only, so the secret only ever appears in a URL where it has to.
+ * Header OR a signed link - only for the two GET image routes a React Native `<Image>` loads
+ * directly (case-image-preview, staged-cover-preview), since a native image fetch on Android
+ * doesn't reliably send custom headers (see case-image-preview/route.ts).
+ *
+ * Until 2026-12-02 these took the scanner secret itself as a `secret` query param, which wrote
+ * the secret into every request log line for a preview (Bug list #13). Now the app signs each
+ * link instead (apps/mobile/src/lib/signedPreview.ts): `exp` (unix seconds) and `sig`, the hex
+ * HMAC-SHA256 of `<route>|<value>|<exp>` keyed with the secret, where value is the image's own
+ * `url`/`path` param. A logged link only opens that one image, and only until it expires.
  */
-export function requireScanSecretHeaderOrQuery(request: Request): NextResponse | null {
-  return checkScanSecret(request.headers.get("x-scan-secret") ?? new URL(request.url).searchParams.get("secret"));
+export function requireScanSecretOrSignedLink(request: Request, route: SignedPreviewRoute, value: string): NextResponse | null {
+  const header = request.headers.get("x-scan-secret");
+  if (header) return checkScanSecret(header);
+
+  const expected = process.env.SCAN_API_SECRET;
+  if (!expected) return checkScanSecret(null);
+  const params = new URL(request.url).searchParams;
+  const exp = params.get("exp") ?? "";
+  const sig = params.get("sig") ?? "";
+  const now = Math.floor(Date.now() / 1000);
+  const expSeconds = /^\d{1,12}$/.test(exp) ? Number(exp) : NaN;
+  const unauthorized = () => NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!Number.isFinite(expSeconds) || expSeconds < now || expSeconds > now + MAX_SIGNED_LINK_SECONDS) return unauthorized();
+  if (!/^[0-9a-f]{64}$/.test(sig)) return unauthorized();
+  const good = createHmac("sha256", expected).update(`${route}|${value}|${exp}`, "utf8").digest();
+  return timingSafeEqual(good, Buffer.from(sig, "hex")) ? null : unauthorized();
 }
 
 /**
