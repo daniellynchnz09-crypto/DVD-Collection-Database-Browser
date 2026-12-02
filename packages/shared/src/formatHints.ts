@@ -289,6 +289,80 @@ export function resolveDiskRegionText(regionText: string, format: string): strin
   return regionsFromVideoStandard(regionText, isBluRay);
 }
 
+/**
+ * Which region-coding scheme an explicit region mark belongs to: DVD's numbers or Blu-ray's
+ * letters. "mixed" means the same text names both (a Blu-ray + DVD combo pack prints "Region B"
+ * and "Region 2" side by side), so it says nothing about which one format the case is.
+ */
+type RegionScheme = "dvd" | "bluray" | "mixed";
+
+function schemeOf(hasNumber: boolean, hasLetter: boolean): RegionScheme | null {
+  if (hasNumber && hasLetter) return "mixed";
+  if (hasNumber) return "dvd";
+  if (hasLetter) return "bluray";
+  return null;
+}
+
+/** An already-isolated region field (a cover-photo read, or the listing extraction's own
+ * "region" field): "Region 1", "R1", "1", "Region B", "B", "2/4". Region-free wording, ALL and 0
+ * say nothing about the scheme (both formats have a region-free badge), and PAL/NTSC are TV
+ * standards, not region codes, so none of those count. A letter only counts as a capital
+ * A/B/C, or any case straight after the word "region". */
+function regionSchemeOfField(regionText: string): RegionScheme | null {
+  if (REGION_FREE_WORDS.test(regionText) || isBareRegionFreeBadge(regionText)) return null;
+  const hasNumber = /\b(?:R)?[1-6]\b/.test(regionText);
+  const hasLetter = /\b[A-C]\b/.test(regionText) || /\bregions?\s*[:-]?\s*[a-c]\b/i.test(regionText);
+  return schemeOf(hasNumber, hasLetter);
+}
+
+/** Free listing text (a UPC product's title/description): only codes sitting right after the
+ * word "region"/"regions" count - same window extractDiskRegionHint uses - since a bare "1" or
+ * "B" anywhere else in a listing means nothing ("Disc 1", "Plan B", "R2-D2"). */
+function regionSchemeOfListingText(text: string): RegionScheme | null {
+  let hasNumber = false;
+  let hasLetter = false;
+  const pattern = /\bregions?\b\s*[:-]?\s*((?:[1-6a-c]\b[\s,/&+]*(?:and\s+)?)+)/gi;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(text))) {
+    if (/[1-6]/.test(match[1])) hasNumber = true;
+    if (/[a-c]/i.test(match[1])) hasLetter = true;
+  }
+  return schemeOf(hasNumber, hasLetter);
+}
+
+/**
+ * The scanner's region-code check on its format guess (added 2026-12-02, at the user's
+ * request). A region code only exists on the format whose scheme it belongs to, so:
+ * - a numbered region (1-6) can't be on a VHS, which has no region codes at all, so a "VHS"
+ *   guess with one is really a DVD;
+ * - a lettered region (A/B/C) is Blu-ray's own scheme, which neither a DVD nor a VHS can carry,
+ *   so a "DVD" (or "VHS") guess with one is really a Blu-ray.
+ * Nothing else is changed: a Blu-ray with a numbered region is usually a Blu-ray + DVD combo
+ * pack, and 4K UHD discs come with a Blu-ray copy, so neither proves the guess wrong.
+ *
+ * `sources` are region evidence in order of trust, e.g. the user's own cover photo reads first,
+ * then the listing. The first source that names a scheme decides; a source naming both (a combo
+ * pack) means no change. Returns the corrected format, or null when the guess stands.
+ */
+export function formatImpliedByRegionCode(
+  format: string,
+  sources: { text: string | null | undefined; kind: "field" | "listing" }[]
+): "DVD" | "Blu-Ray" | null {
+  const normalized = format.trim().toLowerCase();
+  const isVhs = normalized === "vhs";
+  const isDvd = normalized === "dvd";
+  if (!isVhs && !isDvd) return null;
+  for (const source of sources) {
+    if (!source.text?.trim()) continue;
+    const scheme = source.kind === "field" ? regionSchemeOfField(source.text) : regionSchemeOfListingText(source.text);
+    if (!scheme) continue;
+    if (scheme === "mixed") return null;
+    if (scheme === "bluray") return "Blu-Ray";
+    return isVhs ? "DVD" : null;
+  }
+  return null;
+}
+
 export function extractDiskRegionHint(text: string, format: string): string | null {
   if (REGION_FREE_WORDS.test(text)) return "All";
 

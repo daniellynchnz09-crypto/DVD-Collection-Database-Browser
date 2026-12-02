@@ -28,6 +28,7 @@ import {
   extractDiskRegionHint,
   extractFormatHint,
   extractImdbIdFromPage,
+  formatImpliedByRegionCode,
   getDiskRegionOptions,
   isRegionFreeFormat,
   looksLikeExtraContent,
@@ -792,8 +793,31 @@ export default function ConfirmScreen({
   // instead of asked of the model, so the prefix can never drift from a subtly different
   // spelling/apostrophe/capitalization the model might otherwise retype into a second field.
   const composedCoverReleaseName = coverReleaseNameGuess ? `${manualTitle} ${coverReleaseNameGuess}`.trim() : null;
-  const [format, setFormat] = useState(() => {
-    if (draft?.format) return draft.format;
+  // The format guess, then the region-code check on it (2026-12-02, the user's rule): a VHS has
+  // no region codes, so a "VHS" guess whose case shows Region 1-6 is really a DVD, and A/B/C is
+  // Blu-ray's own scheme, so a "DVD" guess showing Region B is really a Blu-ray. Evidence in
+  // order of trust: the user's own cover photos, then the listing's extracted region, then the
+  // listing's raw text. See formatImpliedByRegionCode in formatHints.ts. Never applied over a
+  // draft (the user's own choice).
+  const [initialFormat] = useState<{ format: string; regionNote: string | null }>(() => {
+    if (draft?.format) return { format: draft.format, regionNote: null };
+    const guess = guessFormatBeforeRegionCheck();
+    const fixed = formatImpliedByRegionCode(guess, [
+      ...coverAnalysis.map((a) => ({ text: a.analysis.region, kind: "field" as const })),
+      { text: listingTextExtraction?.region, kind: "field" as const },
+      { text: upcProduct ? `${upcProduct.title} ${upcProduct.description ?? ""}` : null, kind: "listing" as const },
+    ]);
+    if (!fixed) return { format: guess, regionNote: null };
+    const why =
+      fixed === "DVD"
+        ? "a numbered DVD region code (1-6) was found, and VHS tapes have no region codes"
+        : "a lettered Blu-ray region code (A/B/C) was found, which DVDs and VHS tapes can't have";
+    return { format: fixed, regionNote: `Changed from ${guess} to ${fixed}: ${why}.` };
+  });
+  const [format, setFormat] = useState(initialFormat.format);
+  // Shown under Format until the user picks something else.
+  const formatRegionNote = initialFormat.regionNote && format === initialFormat.format ? initialFormat.regionNote : null;
+  function guessFormatBeforeRegionCheck(): string {
     const hint = upcProduct
       ? extractFormatHint(`${upcProduct.title} ${upcProduct.description ?? ""}`)
       : null;
@@ -806,7 +830,7 @@ export default function ConfirmScreen({
     // but "DVD" specifically gets cross-checked against a real product photo when one exists.
     if (hint && hint !== "DVD") return hint;
     return visionFormatGuess?.format ?? listingTextExtraction?.format ?? coverFormatGuess ?? hint ?? "DVD";
-  });
+  }
   const [discCount, setDiscCount] = useState(
     draft?.discCount ??
       visionDiscConfig?.discCount.toString() ??
@@ -2966,6 +2990,7 @@ export default function ConfirmScreen({
                   onFocusScroll={scrollFieldIntoView}
                 />
                 {customBurnCheckbox}
+                {formatRegionNote ? <Text style={styles.hint}>{formatRegionNote}</Text> : null}
               </View>
               <View style={styles.section}>
                 <Text style={styles.label}>Disk Region</Text>
@@ -3840,6 +3865,7 @@ export default function ConfirmScreen({
           onFocusScroll={scrollFieldIntoView}
         />
                   {customBurnCheckbox}
+                  {formatRegionNote ? <Text style={styles.hint}>{formatRegionNote}</Text> : null}
                 </View>
       <View style={styles.section}>
         <Text style={styles.label}>Disk Region</Text>

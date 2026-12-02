@@ -381,3 +381,21 @@ A TMDb match with no IMDb link used to be dropped (`resolveTmdbCandidateById` re
 ## TV details from the cover (2026-10-29)
 
 The cover read (coverVision.ts) also reports, for a TV release, `seasonNumber` (only when "Season"/"Series" + a number is printed), `partNumber` (this case's volume/part) and `episodeCount` (stated, or counted from the episodes listed; "Parts 2 & 3" counts as two). When the cover reads as TV, the resolver also stores `tmdbSeasonGuess` (`findTmdbSeasonByTitle` in tmdb.ts): the season of a TMDb show whose *name* appears in the cover title (e.g. "Dino Thunder" = Power Rangers season 12). Numbered-only seasons never match. ConfirmScreen pre-fills Season No. (TMDb guess first, then the printed number), Part of a Season No. and Episode Count when blank. It also turns an automatic "Movie" guess into "TV Series" when the cover reads as TV, and doesn't append "Season N" to a movie-type match's title. Found on the Power Rangers Dino Thunder Vol. 3 scan: the vision read once claimed "season 1" with no season printed, hence the stricter prompt and the TMDb-first order.
+
+## REGION CODE CORRECTS THE FORMAT GUESS (2026-12-02)
+
+The user's rule: a region code only exists on the format whose scheme it belongs to.
+- A numbered region (1-6) on a case guessed as **VHS** means it is really a **DVD**, because VHS has no region codes.
+- A lettered region (A/B/C) is Blu-ray's own scheme, so a **DVD** guess (or a VHS guess) with one is really a **Blu-Ray**.
+
+How it works:
+- `formatImpliedByRegionCode` in `packages/shared/src/formatHints.ts` makes the call. ConfirmScreen applies it to its first format guess, before the Disk Region is worked out, so the region is then read with the right scheme.
+- Evidence is checked in order of trust: the user's own cover photo reads, then the listing extraction's region, then the raw listing text. In the raw listing text, only codes right after the word "region" count, so "R2-D2", "Plan B" and "Disc 1" don't trigger it.
+- When the check changes the format, a note under Format says why, until the user picks another format. It never overrides a saved draft.
+
+What doesn't count:
+- PAL/NTSC, region-free wording, ALL/0 and country names. These say nothing about which scheme the case uses.
+- A field naming both schemes ("Region B / Region 2", a combo pack).
+- A Blu-ray with a numbered region (usually a Blu-ray + DVD combo) and a 4K UHD disc. Neither is changed.
+
+Checked against all 496 stored scans: exactly one would change. **Crocodile Dundee in Los Angeles** was guessed VHS with a cover read of "Region 1 NTSC", and the user had already saved it as DVD by hand.
