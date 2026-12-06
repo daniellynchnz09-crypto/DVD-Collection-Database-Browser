@@ -35,6 +35,8 @@ export interface PendingScan {
     omdbCandidates?: { Title: string; Year: string }[];
     upcProduct?: { title: string; description?: string; imageUrl?: string; category?: string };
     upcLookupFailed?: boolean;
+    // Today's UPC lookups were used up, so this barcode scan was identified from its covers.
+    upcLookupSkipped?: boolean;
     isCollection?: boolean;
     // The box set's own member titles, read directly off a scanned cover photo when it lists
     // them (packages/backend/src/coverVision.ts's collectionMemberTitles, added 2026-09-30) -

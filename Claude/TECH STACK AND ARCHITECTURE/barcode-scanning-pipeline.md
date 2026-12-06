@@ -399,3 +399,18 @@ What doesn't count:
 - A Blu-ray with a numbered region (usually a Blu-ray + DVD combo) and a 4K UHD disc. Neither is changed.
 
 Checked against all 496 stored scans: exactly one would change. **Crocodile Dundee in Los Angeles** was guessed VHS with a cover read of "Region 1 NTSC", and the user had already saved it as DVD by hand.
+
+## OUT OF UPC LOOKUPS: KEEP THE BARCODE, LET THE COVERS DO THE REST (2026-12-06)
+
+The user's request: when the day's UPCitemdb lookups run out, keep the barcode features instead of cancelling them. The covers find most of the information, and the barcode number goes straight onto the title's Barcode ID without a lookup.
+
+**Before:**
+- The scanner app switched automatic barcode capture off, so the barcode number was lost.
+- The resolver held back every scan with a barcode until the lookups reset, even scans that had cover photos.
+
+**Now:**
+- **Scanner app (ScannerScreen.tsx):** barcode capture stays on, both the automatic capture from cover photos and the Capture Barcode button. When lookups are used up, a note says barcodes are still saved, the covers identify the disc, and a barcode-only scan waits for the reset. The "Manual barcode capture only" setting still works as before.
+- **Resolver (scanResolver.ts):** when lookups are used up and the scan has cover photos, it makes no lookup. It identifies the disc from the covers, exactly as for a cover-only scan, and marks the result `upcLookupSkipped: true`. It also still checks whether the barcode is already on a title (existingMatch). This applies whether the quota snapshot already showed zero or the day ran out on the lookup call itself. The scan is never looked up later.
+- **Barcode-only scans** (no covers) still wait for the reset, since there is nothing else to identify them from.
+- **Short refusals** (UPCitemdb's per-minute limit, or the service being down) still just retry in a couple of minutes.
+- **Confirm:** unchanged. ConfirmScreen always sends the scan's barcode as `barcodeId`, so it lands in `titles.barcode_id` either way.

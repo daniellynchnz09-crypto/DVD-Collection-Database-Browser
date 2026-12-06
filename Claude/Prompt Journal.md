@@ -1027,3 +1027,12 @@ Full list is in rate-limits.md section 5. Hosting research: Vercel is fine with 
   - 27 unit checks pass.
   - Over the 496 stored scans it changes exactly one, Crocodile Dundee in Los Angeles (VHS guess, cover "Region 1 NTSC"), which the user had already saved as DVD by hand.
   - Details are in barcode-scanning-pipeline.md.
+
+### 2026-12-06
+- **Servers restarted:** the user asked to run Expo and its dependencies again after the session restarted. Both the website (:3001) and Expo started, and both were checked over Wi-Fi.
+- **Out of UPC lookups keeps the barcode:** the user asked that running out of UPC lookups no longer cancel the barcode features.
+  - The scanner app keeps barcode capture on, and its note now explains what happens.
+  - The resolver identifies a barcode + cover scan from its covers with no lookup (`upcLookupSkipped`). The barcode is still saved to Barcode ID on confirm.
+  - Barcode-only scans still wait for the reset, because there is nothing else to identify them from.
+  - Type-checked mobile, backend and web. I didn't live-test it, because forcing "used up" would have meant editing the real quota row while real scans could be resolving.
+  - Details are in barcode-scanning-pipeline.md.

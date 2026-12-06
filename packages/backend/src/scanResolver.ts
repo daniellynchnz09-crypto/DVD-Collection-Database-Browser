@@ -436,9 +436,45 @@ export async function resolvePendingScansBatch(
         .limit(1)
         .maybeSingle();
 
-      // Out of today's UPCitemdb lookups: wait for the reset rather than spending a refused call.
+      // Identifies the disc from its cover photos alone, the same way a cover-only session does,
+      // while the scan keeps its barcode (ConfirmScreen still saves it to the title's barcode_id).
+      // Same never-search-OMDB-for-a-collection's-own-title rule as the cover-only branch above.
+      // `upcLookupFailed`: UPCitemdb has no listing for this barcode. `upcLookupSkipped`: today's
+      // lookups were used up, so none was made.
+      const resolveFromCovers = async (flag: "upcLookupFailed" | "upcLookupSkipped") => {
+        const omdbCandidates =
+          coverDerivedTitle && !coverLooksLikeCollection ? await searchTitleCandidates(supabase, coverDerivedTitle) : [];
+        const status = omdbCandidates.length > 0 ? "resolved" : "needs_manual";
+        await supabase
+          .from("pending_scans")
+          .update({
+            status,
+            resolved_candidates: {
+              [flag]: true,
+              coverAnalysis,
+              tmdbSeasonGuess,
+              omdbCandidates,
+              isCollection: coverLooksLikeCollection,
+              coverMemberTitles: coverDerivedMemberTitles,
+              existingMatch: await withResolvedPoster(supabase, existing),
+            },
+          })
+          .eq("id", scan.id);
+        if (status === "resolved") resolved++;
+        else needsManual++;
+      };
+      const hasCoverPhotos = stagedCoverPaths.length > 0;
+
+      // Out of today's UPCitemdb lookups (2026-12-06, the user: keep the barcode, let the covers
+      // find the rest): a scan with cover photos is identified from them now, with no lookup at
+      // all - it is never looked up later either. A barcode-only scan has nothing else to go on,
+      // so it still waits for the reset rather than spending a refused call.
       const upcQuota = await getUpcQuotaStatus(supabase).catch(() => null);
       if (upcQuota && upcQuota.remaining <= 0 && upcQuota.resetAt) {
+        if (hasCoverPhotos) {
+          await resolveFromCovers("upcLookupSkipped");
+          continue;
+        }
         throw new DeferScan(Date.parse(upcQuota.resetAt), "UPCitemdb's daily lookups are used up");
       }
       const upcWait = lastUpcLookupAt + UPC_MIN_GAP_MS - Date.now();
@@ -452,34 +488,20 @@ export async function resolvePendingScansBatch(
       await recordUpcRateLimit(supabase, upcRateLimit).catch(() => {});
       if (upcTryLater) {
         const resetAt = upcRateLimit?.remaining === 0 && upcRateLimit.resetAt ? Date.parse(upcRateLimit.resetAt) : NaN;
+        // The day's lookups ran out on this very call: same as above. Anything else (the
+        // per-minute limit, UPCitemdb down) is short, so the scan just tries again soon.
+        if (Number.isFinite(resetAt) && hasCoverPhotos) {
+          await resolveFromCovers("upcLookupSkipped");
+          continue;
+        }
         throw new DeferScan(Number.isFinite(resetAt) ? resetAt : Date.now() + UPC_RETRY_MS, "UPCitemdb refused the lookup or was down");
       }
       if (!upcProduct) {
         // No barcode listing at all, but a cover photo was also captured this session (any
         // combination of barcode/front/back is valid - decision 6) - fall back to the same
         // cover-derived search a cover-only session would use, rather than dead-ending straight
-        // into needs_manual when the resolver actually has a usable title in hand. Same
-        // never-search-OMDB-for-a-collection's-own-title rule as the cover-only branch above.
-        const omdbCandidates =
-          coverDerivedTitle && !coverLooksLikeCollection ? await searchTitleCandidates(supabase, coverDerivedTitle) : [];
-        const status = omdbCandidates.length > 0 ? "resolved" : "needs_manual";
-        await supabase
-          .from("pending_scans")
-          .update({
-            status,
-            resolved_candidates: {
-              upcLookupFailed: true,
-              coverAnalysis,
-              tmdbSeasonGuess,
-              omdbCandidates,
-              isCollection: coverLooksLikeCollection,
-              coverMemberTitles: coverDerivedMemberTitles,
-              existingMatch: await withResolvedPoster(supabase, existing),
-            },
-          })
-          .eq("id", scan.id);
-        if (status === "resolved") resolved++;
-        else needsManual++;
+        // into needs_manual when the resolver actually has a usable title in hand.
+        await resolveFromCovers("upcLookupFailed");
         continue;
       }
 

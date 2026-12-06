@@ -73,10 +73,15 @@ const BARCODE_TYPES: BarcodeType[] = ["ean13", "upc_a", "upc_e"];
  * barcode from a still image best when it fills most of the frame, so a whole back cover can
  * miss). Only detections made while photographing covers count - a barcode merely glimpsed in
  * plain scanning mode still needs the manual tap, so a neighbouring disc's barcode can't sneak
- * in. The found code is shown before Done with a "Don't add it" option. Turned off when the
- * UPC lookup quota is used up (no credits left to spend on it), and by the persisted
- * "Manual barcode capture only" setting (scannerSettings.ts), which restores the old
+ * in. The found code is shown before Done with a "Don't add it" option. Turned off by the
+ * persisted "Manual barcode capture only" setting (scannerSettings.ts), which restores the old
  * manual-only behaviour so the user can choose not to spend UPC credits automatically.
+ *
+ * Out of UPC lookups (2026-12-06, the user's request): barcode capture, automatic and manual,
+ * stays on. It used to switch automatic capture off, losing the barcode number entirely. Now the
+ * server identifies a scan with cover photos from the covers alone, without a lookup, and the
+ * barcode still goes into the title's Barcode ID on confirm. A barcode-only scan (no covers)
+ * waits for the lookups to reset, since there is nothing else to identify it from.
  *
  * Focus: `expo-camera` (plain Expo Go, no native module) exposes no manual focus-distance/lens
  * API on either platform, only an on/off `autofocus` toggle - and Android's "off" isn't a no-op,
@@ -149,7 +154,7 @@ export default function ScannerScreen({
     refreshUpcQuota();
   }, [refreshUpcQuota]);
   const upcQuotaExhausted = upcRemaining !== null && upcRemaining <= 0;
-  const autoBarcodeEnabled = settingsLoaded && !settings.manualBarcodeCaptureOnly && !upcQuotaExhausted;
+  const autoBarcodeEnabled = settingsLoaded && !settings.manualBarcodeCaptureOnly;
 
   if (!permission) {
     return <View style={styles.container} />;
@@ -268,8 +273,8 @@ export default function ScannerScreen({
       setDetectedBarcode(null);
       setAutoBarcode(null);
       setDismissedAutoBarcode(null);
-      // The resolver spends a UPC lookup on a barcode scan - re-check shortly afterwards so
-      // auto-capture switches itself off once the quota actually runs out.
+      // The resolver spends a UPC lookup on a barcode scan - re-check shortly afterwards so the
+      // "lookups used up" note shows once the quota actually runs out.
       if (barcode) setTimeout(refreshUpcQuota, 20000);
     } catch (err) {
       setLastMessage(`Failed to finish scan session: ${(err as Error).message}`);
@@ -365,8 +370,11 @@ export default function ScannerScreen({
               </TouchableOpacity>
             </View>
           )}
-          {upcQuotaExhausted && !settings.manualBarcodeCaptureOnly && (
-            <Text style={styles.warning}>UPC lookups used up for today - automatic barcode capture is off.</Text>
+          {upcQuotaExhausted && (
+            <Text style={styles.warning}>
+              UPC lookups used up for today - barcodes are still saved, and covers identify the disc. Scan a cover too:
+              a barcode on its own waits until lookups reset.
+            </Text>
           )}
           {session.stagedCoverPaths.length > 0 && (
             <Text style={styles.captured}>
