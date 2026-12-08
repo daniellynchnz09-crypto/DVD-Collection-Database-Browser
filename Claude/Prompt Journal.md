@@ -1036,3 +1036,15 @@ Full list is in rate-limits.md section 5. Hosting research: Vercel is fine with 
   - Barcode-only scans still wait for the reset, because there is nothing else to identify them from.
   - Type-checked mobile, backend and web. I didn't live-test it, because forcing "used up" would have meant editing the real quota row while real scans could be resolving.
   - Details are in barcode-scanning-pipeline.md.
+
+### 2026-12-08
+- **Servers restarted:** the user asked to run Expo and its dependencies. Started the website on :3001, which the phone reaches through EXPO_PUBLIC_SCAN_API_URL, and Expo. The Wi-Fi IP is still 192.168.1.146. Both were checked over Wi-Fi: the website returned 200, and Metro advertises 192.168.1.146:8081. Don't start Expo with `CI=1`, because it turns off reloads. It also left a stray Metro process on :8081 that had to be killed before Expo could restart. Expo reports that 58.1.1 is available (58.1.0 installed). It wasn't updated.
+- **Scans not showing up in Pending Scans:** the user's 21-disc run from earlier today showed the first 6 discs, then nothing for a long time.
+  - From the server log and `pending_scans`: Gemini answered 503 on and off. Each 503 benched a model for 60s. While all three were benched, the resolver put scans off for a minute, then stopped once only put-off scans were left.
+  - Nothing restarted it, because the Pending Scans list only loads when opened or pulled down. Scans 7-17 resolved about an hour later, and 4 were still pending.
+  - Fixes:
+    - The resolver waits for a put-off scan when it fits in the budget.
+    - A finished cover read is no longer thrown away.
+    - A 503 benches a model for 20s, not 60s.
+    - The list shows "N still being read" and re-checks every 10s while any are left.
+  - Type-checked backend, web (lint too) and mobile. Live: the 4 stuck scans resolved (Gemini was still 503ing). Details are in barcode-scanning-pipeline.md.

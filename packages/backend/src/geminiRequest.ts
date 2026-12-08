@@ -15,7 +15,8 @@
  *
  * A model that answers 429 (quota), 404 (retired) or 5xx (overloaded) is skipped for a while -
  * for a 429, as long as Google's own retryDelay says (a used-up daily quota says ~hours, a
- * per-minute one seconds), otherwise a minute - and the next model is tried straight away.
+ * per-minute one seconds), 20s for a 5xx, otherwise a minute - and the next model is tried
+ * straight away.
  * Never throws: null when every model failed, which callers treat as "no answer".
  */
 
@@ -128,7 +129,10 @@ async function tryModels(models: string[], body: string, apiKey: string): Promis
         body,
       });
       if (res.status === 429 || res.status === 404 || res.status >= 500) {
-        const skipMs = res.status === 429 ? retryDelayMs(await res.text()) : 60_000;
+        // A 5xx ("model overloaded") is a moment's busyness, not a used-up allowance: benched for
+        // 20s, not a minute (2026-12-08). In a 21-disc batch that hit 503s on and off throughout,
+        // every 503 held all three models for a full minute, and each cover crop waited ~55s.
+        const skipMs = res.status === 429 ? retryDelayMs(await res.text()) : res.status >= 500 ? 20_000 : 60_000;
         skipUntil.set(model, Date.now() + skipMs);
         // Logged since 2026-12-02 - these skips used to be silent, so a missed crop couldn't be
         // traced back to the refusal that caused it.

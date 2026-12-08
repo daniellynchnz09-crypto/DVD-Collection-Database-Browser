@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   RefreshControl,
@@ -16,6 +16,9 @@ import { getHiddenPendingScanIds, useSubmissionsVersion } from "../lib/backgroun
 import { getQueuedPendingScanIds } from "../lib/offlineQueue";
 import { BUTTON_HEIGHT, CARD, CHROME_BAR, COLORS, FONTS, GLOSS, SCREEN, TEXT_BUTTON, TEXT_BUTTON_DANGER, TEXT_BUTTON_DANGER_TEXT, TEXT_BUTTON_TEXT, WELL } from "../theme";
 import { BackButton } from "../components/BackButton";
+
+// How often the list re-checks while scans are still being read (2026-12-08).
+const STILL_READING_REFRESH_MS = 10_000;
 
 export interface PendingScan {
   id: string;
@@ -205,19 +208,31 @@ export default function PendingScansScreen({
   const [deleting, setDeleting] = useState(false);
   const [creating, setCreating] = useState(false);
   const [upcQuota, setUpcQuota] = useState<UpcQuotaStatus | null>(null);
+  // Scans the server hasn't read yet. The list only used to load on opening and pull-to-refresh,
+  // so discs read after that never appeared until the user pulled (2026-12-08); now it re-checks
+  // quietly while any are left. Each check also restarts the server's resolver if it stopped.
+  const [stillReading, setStillReading] = useState(0);
+  const loadingRef = useRef(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (quiet = false) => {
+    if (loadingRef.current) return;
+    loadingRef.current = true;
+    if (!quiet) setLoading(true);
     // Via the web server since 2026-10-06 (migration 0044 removed the public key's direct read
     // access to pending_scans). A failed load keeps whatever list was already showing.
     try {
-      const [{ scans }, queuedIds] = await Promise.all([fetchPendingScans<PendingScan>(), getQueuedPendingScanIds()]);
+      const [{ scans, stillReading: reading }, queuedIds] = await Promise.all([
+        fetchPendingScans<PendingScan>(),
+        getQueuedPendingScanIds(),
+      ]);
       setOfflineQueuedIds(queuedIds);
       setLoadedScans(scans);
+      setStillReading(reading ?? 0);
     } catch {
       // Offline or server unreachable - leave the current list in place.
     }
-    setLoading(false);
+    loadingRef.current = false;
+    if (!quiet) setLoading(false);
     // Refreshed alongside the scan list (every mount, pull-to-refresh and post-delete reload),
     // not on a timer - the server-side resolver (the one real spender of UPC quota) runs
     // around the same time new scans get resolved, so this screen's own load points are
@@ -230,6 +245,12 @@ export default function PendingScansScreen({
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    if (stillReading === 0) return;
+    const timer = setInterval(() => load(true), STILL_READING_REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [stillReading, load]);
 
   const sections = useMemo(() => groupByDate(scans), [scans]);
 
@@ -372,11 +393,16 @@ export default function PendingScansScreen({
             </Text>
           </View>
         )}
+        {stillReading > 0 && !selectionMode && (
+          <Text style={styles.stillReading}>
+            {stillReading} more {stillReading === 1 ? "scan is" : "scans are"} still being read - they'll appear here on their own.
+          </Text>
+        )}
       </View>
       <SectionList
         sections={sections}
         keyExtractor={(item) => item.id}
-        refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}
+        refreshControl={<RefreshControl refreshing={loading} onRefresh={() => load()} />}
         contentContainerStyle={[
           scans.length === 0 ? styles.emptyContainer : undefined,
           { paddingBottom: insets.bottom },
@@ -463,6 +489,7 @@ const styles = StyleSheet.create({
   quotaBarFill: { height: "100%", backgroundColor: "#eab308", borderRadius: 0 },
   quotaBarFillExhausted: { backgroundColor: "#f87171" },
   quotaCount: { fontFamily: FONTS.body, color: "#8193ab", fontSize: 11 },
+  stillReading: { fontFamily: FONTS.body, color: "#8193ab", fontSize: 12, marginTop: 8 },
   // A translucent strip, so the screen gradient shows through behind the list.
   sectionHeader: {
     color: COLORS.accent,

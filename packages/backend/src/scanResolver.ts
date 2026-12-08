@@ -315,7 +315,7 @@ async function releasePendingScan(supabase: SupabaseClient, id: string, retryAt:
 export async function resolvePendingScansBatch(
   supabase: SupabaseClient,
   limit: number
-): Promise<{ processed: number; resolved: number; needsManual: number }> {
+): Promise<{ processed: number; resolved: number; needsManual: number; nextRetryAt: number | null }> {
   const { data: pending, error: fetchError } = await supabase
     .from("pending_scans")
     .select("id, barcode, staged_cover_photos")
@@ -329,19 +329,24 @@ export async function resolvePendingScansBatch(
   let resolved = 0;
   let needsManual = 0;
   let attempted = 0;
-
   for (const scan of pending ?? []) {
     if (!(await claimPendingScan(supabase, scan.id))) continue;
     attempted++;
     try {
       const stagedCoverPaths: string[] = (scan.staged_cover_photos as string[] | null) ?? [];
-      // Cover photos are read by Gemini; with every model out of quota the read would come back
-      // empty and the scan would resolve as if the photos showed nothing. Wait for quota instead.
+      // Cover photos are read by Gemini; with every model out of quota (429) or overloaded (503)
+      // the read would come back empty and the scan would resolve as if the photos showed
+      // nothing. Wait for a model instead.
       const geminiBackAt = stagedCoverPaths.length > 0 ? geminiUnavailableUntil() : null;
-      if (geminiBackAt) throw new DeferScan(geminiBackAt, "every Gemini model is out of quota");
+      if (geminiBackAt) throw new DeferScan(geminiBackAt, "every Gemini model is out of quota or overloaded");
       const coverAnalysis = await analyzeStagedCoverPhotos(supabase, stagedCoverPaths);
-      const geminiRanOutAt = stagedCoverPaths.length > 0 ? geminiUnavailableUntil() : null;
-      if (geminiRanOutAt) throw new DeferScan(geminiRanOutAt, "Gemini ran out of quota while reading the cover photos");
+      // Only when a photo actually went unread (2026-12-08). This used to defer whenever every
+      // model happened to be benched at the moment the read finished, even when every photo had
+      // already been read - during a run of Gemini 503s that threw away finished reads and made
+      // each scan do them all over again later.
+      const geminiRanOutAt =
+        coverAnalysis.length < stagedCoverPaths.length ? geminiUnavailableUntil() : null;
+      if (geminiRanOutAt) throw new DeferScan(geminiRanOutAt, "Gemini was out of quota or overloaded while reading the cover photos");
       // One film sold under a series banner ("The Carry On Collection" across the top of a
       // single film's own case) - see pickSeriesBannerSingleTitle. When found, that film's title
       // drives the search and the disc is NOT treated as a box set.
@@ -635,5 +640,20 @@ export async function resolvePendingScansBatch(
     }
   }
 
-  return { processed: attempted, resolved, needsManual };
+  return { processed: attempted, resolved, needsManual, nextRetryAt: attempted > 0 ? null : await nextPendingScanDue(supabase) };
+}
+
+/** When nothing was due: the soonest a still-pending scan that is put off (claimed_until, set by
+ * a DeferScan or a failed attempt) can be tried again, or null when none is waiting. The caller
+ * waits for it instead of stopping (backgroundJobs.ts's resolveScans, 2026-12-08). */
+async function nextPendingScanDue(supabase: SupabaseClient): Promise<number | null> {
+  const { data } = await supabase
+    .from("pending_scans")
+    .select("claimed_until")
+    .eq("status", "pending")
+    .gt("claimed_until", new Date().toISOString())
+    .order("claimed_until", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  return data?.claimed_until ? Date.parse(data.claimed_until as string) : null;
 }

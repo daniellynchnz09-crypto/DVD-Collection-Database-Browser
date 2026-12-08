@@ -90,15 +90,25 @@ async function runJob(job: JobName, minIntervalOverride: number | undefined): Pr
 const RESOLVE_BATCH_LIMIT = 10;
 
 /** Resolves pending scans until none are left (or the time budget runs out), so a scan finished
- * while this run was busy is still picked up on its next pass. */
+ * while this run was busy is still picked up on its next pass.
+ *
+ * When every scan left was put off for a short while (Gemini overloaded for a minute, a
+ * per-minute limit), the run waits for the first to come due rather than stopping (2026-12-08).
+ * It used to stop, and nothing started it again until the app next asked for the Pending Scans
+ * list - in a 21-disc batch that left 15 scans unread for about an hour after the first 6. */
 async function resolveScans(): Promise<void> {
   const started = Date.now();
   while (Date.now() - started < WORK_BUDGET_MS) {
     const result = await resolvePendingScansBatch(getSupabaseServerClient(), RESOLVE_BATCH_LIMIT);
     if (result.processed > 0) {
       console.log(`[auto-resolve] Processed ${result.processed}: ${result.resolved} resolved, ${result.needsManual} need manual review.`);
+      continue;
     }
-    if (result.processed === 0) return;
+    // Nothing was due. Wait for a put-off scan only if it comes due inside the budget; one held
+    // for hours (UPCitemdb's daily reset) is left for a later kick.
+    const wait = result.nextRetryAt === null ? null : result.nextRetryAt - Date.now() + 1_000;
+    if (wait === null || Date.now() - started + wait > WORK_BUDGET_MS) return;
+    await new Promise((resolve) => setTimeout(resolve, Math.max(wait, 1_000)));
   }
 }
 

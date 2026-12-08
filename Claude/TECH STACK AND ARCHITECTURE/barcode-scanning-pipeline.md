@@ -414,3 +414,25 @@ The user's request: when the day's UPCitemdb lookups run out, keep the barcode f
 - **Barcode-only scans** (no covers) still wait for the reset, since there is nothing else to identify them from.
 - **Short refusals** (UPCitemdb's per-minute limit, or the service being down) still just retry in a couple of minutes.
 - **Confirm:** unchanged. ConfirmScreen always sends the scan's barcode as `barcodeId`, so it lands in `titles.barcode_id` either way.
+
+### Scans held back by Gemini 503s (2026-12-08)
+
+**Report:** in a 21-disc batch, only the first 6 discs reached Pending Scans. The next 11 took about an hour, and 4 never resolved until this fix.
+
+**Cause:** Gemini answered 503 ("overloaded") on and off for the whole run.
+- Each 503 benched that model for 60 seconds.
+- Whenever all three models were benched at once, the resolver put the rest of the batch off for that minute (`DeferScan`). The log called this "out of quota".
+- Once only put-off scans were left, the run stopped (`resolveScans` quit on an empty batch). Nothing started it again until the app next asked for the Pending Scans list.
+- The list itself only loaded when opened or pulled down. So the discs never appeared on their own, and nothing kicked the resolver.
+- A scan was also put off *after* every cover photo had been read, if all models happened to be benched at that moment. That threw the read away, so it was done again later.
+
+**Fixes:**
+- **Resolver (`backgroundJobs.ts` `resolveScans`):** when nothing is due, it asks `resolvePendingScansBatch` for `nextRetryAt` (the soonest `claimed_until` among still-pending scans, `nextPendingScanDue`). It waits for it if that fits inside the 200-second work budget. Otherwise it stops and the next kick picks the scans up.
+- **No more discarded reads (`scanResolver.ts`):** the after-read check only puts a scan off when a photo actually went unread (`coverAnalysis.length < stagedCoverPaths.length`). The log wording is now "out of quota or overloaded".
+- **Shorter bench for 503s (`geminiRequest.ts`):** a 5xx benches a model for 20 seconds, not 60. A 429 still follows Google's `retryDelay`, and a 404 is still 60 seconds.
+- **App (`PendingScansScreen.tsx`):** `/api/scan/pending` now returns `stillReading` (the count of scans with status `pending`). The list shows "N more scans are still being read". While that count is above 0, the list quietly re-checks every 10 seconds, and each re-check kicks the resolver again. This is the backstop for a run that stops when its budget runs out.
+
+**Testing:** live, on the 4 stuck scans while Gemini was still answering 503s.
+- One request resolved 2 and put 2 off. That run had already used most of its budget, so it stopped rather than wait.
+- Re-checking every 10 seconds, as the app now does, resolved the other 2 within about 2.5 minutes.
+- The in-run wait itself was not seen live.

@@ -33,5 +33,14 @@ export async function POST(request: Request) {
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
   kickBackgroundJobs(ALL_JOBS);
-  return NextResponse.json({ scans: data ?? [] });
+  if (idsOnly) return NextResponse.json({ scans: data ?? [] });
+
+  // Scans not read yet (2026-12-08): the list shows "N still being read" and re-checks every
+  // few seconds while any are left, so a disc appears without a pull-to-refresh, and each
+  // re-check kicks the resolver again.
+  const { count: stillReading } = await supabase
+    .from("pending_scans")
+    .select("id", { count: "exact", head: true })
+    .eq("status", "pending");
+  return NextResponse.json({ scans: data ?? [], stillReading: stillReading ?? 0 });
 }

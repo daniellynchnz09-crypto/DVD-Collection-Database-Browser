@@ -104,7 +104,8 @@ export function getStagedCoverImageSource(stagedPath: string): { uri: string; he
 /** The Pending Scans list, via the web server (2026-10-06) - the database's public key can no
  * longer read `pending_scans` directly (migration 0044; see /api/scan/pending's own comment). */
 export function fetchPendingScans<T>() {
-  return post<{ scans: T[] }>("/api/scan/pending", {});
+  // stillReading: scans the server hasn't read yet (2026-12-08); absent from an older server.
+  return post<{ scans: T[]; stillReading?: number }>("/api/scan/pending", {});
 }
 
 /** Just the ids of scans still waiting in Pending Scans (SuccessScreen's "how many left"). */
