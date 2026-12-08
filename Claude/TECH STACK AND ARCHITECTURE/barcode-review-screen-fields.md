@@ -124,3 +124,24 @@ Per the user's own request, for speed of navigation: tapping Confirm no longer g
 - **Cuts as titles.** OMDb/TMDb list a film once, not per cut, so the add-a-title form matches the film as usual and then asks "Which cut is this? (optional)": quick picks (Theatrical, Extended, Director's, Unrated) plus the cut names TMDb's release notes mention for that film, or typed. The title is saved as "<film>: <cut>" through the confirm route's existing `cut_suffix` (the same shape as a single-title cut scan). The cut's **release date and runtime** are the only facts that differ. They're read from TMDb's per-country release-date notes and alternative titles (`/api/scan/cut-info`, `packages/shared/src/movieCuts.ts`): the release date is the earliest dated note naming the cut, and the runtime is any "N-minute"/"N Minute" mention. Checked on real films: Dawn of the Dead Argento Cut -> 1978-09-01, 119 min; X-Men DOFP Rogue Cut -> 2015-07-14 (no runtime); Apocalypse Now Redux -> 2001-03-08, 196 min; Final Cut -> 2019-06-28, 182 min. When TMDb's notes have no runtime, the runtime field is highlighted amber for the user to type in from the back of the case (the user's choice). A theatrical cut keeps the film's own OMDb date and runtime. The values override OMDb's only for that title (`manual.release_date` / `manual.running_time_mins`).
 - **Existing sets** (Dawn of the Dead, X-Men DOFP Rogue Cut set, Blade Runner All Cuts, Apocalypse Now, Made For Each Other, ...) are left as they are until each is re-scanned (the user's choice).
 - **Header links for one film in several cuts (added 2026-10-22, the user's request):** when every title in a collection is the same film (all members share one IMDb id, none is a TV season/episode/serial type), the confirm route gives the header row that film's IMDb page and Rotten Tomatoes page too, copied from the members, which already resolve both from the film itself. A link typed on the header is never overwritten. A film-plus-short set doesn't qualify (the short has its own IMDb id). Existing headers aren't changed until re-scanned.
+
+### 2026-12-09 changes (the user's requests)
+
+- **Animation / Live Action is always editable.** The field used to be hidden, and locked to "Live Action", whenever TMDb answered `isAnimated: false`. TMDb's tag misses live action/animation hybrids: Mary Poppins and The Muppets' Wizard of Oz were both saved as plain "Live Action" with no way to change them.
+  - The field now always shows once TMDb has answered.
+  - It is prefilled with "Live Action", and the label reads "(TMDb: Live Action - change it for a hybrid)".
+  - The "Confirmed Live Action on TMDb." line is gone.
+  - When TMDb says the film *is* animated, "Live Action" alone is still left out of the choices (unchanged).
+  - Superseded behaviour: the "hidden once TMDb confirms Live Action" rule from the Franchise/Animation section above.
+- **Retroactive fixes** (`scripts/src/backfill-hybrid-animation-corrections.ts`, applied to Supabase and the Sheet). The user chose wording that matches the existing values:
+  - Mary Poppins (1964), DVD and Blu-ray: "Live Action/2D Animation", the value Bedknobs and Broomsticks uses. Mary Poppins Returns and the two-movie set were left as they are, by the user's choice.
+  - The Muppets' Wizard of Oz: "Live Action, Puppet and 3D Animation Hybrid".
+- **Lion King franchise merged into "Lion King"**, the name all 4 discs already had, so no rows changed.
+  - `FRANCHISE_ALIASES` now maps both "Lion King" and "The Lion King" there. "The Lion King" was the old alias target, which made a second franchise.
+  - The Wikidata franchise prefill (`/api/scan/tmdb-preview`) and the franchise names from unconfirmed drafts in the app's dropdown (`fieldOptions.ts`) now go through `normalizeFranchiseList`/`normalizeFranchiseTag` too. The confirm route already did.
+  - Where the user saw "The Lion King" wasn't found: no title, Sheet row or pending scan carries it, and Wikidata gives no Lion King series for the films checked. Most likely it was a phone draft.
+- **IMDb id/link search.** Both title-search boxes on the Confirm screen ("What's the title?" and "Search for a different title" under Best match) accept an IMDb id (`tt0058331`) or link (www/m., with or without `?ref_=`, or with a language prefix).
+  - `parseImdbIdQuery` (shared) only matches when the whole text is an id or link.
+  - `searchTitleCandidates` then returns exactly that title: OMDb's entry, else TMDb's (`findTmdbCandidateByImdbId`), else nothing.
+  - The collection add-a-title picker gets it too, since it uses the same search.
+  - The Title field is prefilled with the found title, not the link.

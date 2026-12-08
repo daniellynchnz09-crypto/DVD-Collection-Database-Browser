@@ -1,8 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { omdbSearch, splitCutVariantTitle, type OmdbSearchCandidate } from "@danflix/shared";
+import { omdbGetById, omdbSearch, parseImdbIdQuery, splitCutVariantTitle, type OmdbSearchCandidate } from "@danflix/shared";
 import { matchClassicWhoSerial } from "./classicWhoSerials";
 import { correctSpelling } from "./spellcheck";
-import { fuzzySearchTitleIndex, resolveTmdbCandidatesByIds, searchTmdbMovies } from "./tmdb";
+import { findTmdbCandidateByImdbId, fuzzySearchTitleIndex, resolveTmdbCandidatesByIds, searchTmdbMovies } from "./tmdb";
 
 function mergeByImdbId(lists: OmdbSearchCandidate[][]): OmdbSearchCandidate[] {
   const seen = new Set<string>();
@@ -65,6 +65,11 @@ export async function searchTitleCandidates(
 ): Promise<OmdbSearchCandidate[]> {
   const skipCorrections = options?.skipCorrections === true;
 
+  // An IMDb id or link typed instead of a title (2026-12-09, the user's request) is looked up
+  // directly - exactly that title, or nothing - rather than searched as text.
+  const imdbId = parseImdbIdQuery(typedTitle);
+  if (imdbId) return findCandidateByImdbId(imdbId);
+
   // Classic-era (1963-1989) Doctor Who serials are never findable through the generic
   // search below at all (see classicWhoSerials.ts's own header comment) - checked first,
   // against the raw typed text, and short-circuits the rest of this function when it hits.
@@ -92,6 +97,17 @@ export async function searchTitleCandidates(
   }
 
   return exactTitleMatchesFirst(merged, queries);
+}
+
+/** The single candidate for an IMDb id: OMDb's own entry, else TMDb's (an id OMDb lacks or a
+ * failed OMDb call). Empty when neither knows it. */
+async function findCandidateByImdbId(imdbId: string): Promise<OmdbSearchCandidate[]> {
+  const detail = await omdbGetById(imdbId).catch(() => null);
+  if (detail?.Title) {
+    return [{ Title: detail.Title, Year: detail.Year, imdbID: detail.imdbID || imdbId, Type: detail.Type, Poster: detail.Poster }];
+  }
+  const tmdbCandidate = await findTmdbCandidateByImdbId(imdbId).catch(() => null);
+  return tmdbCandidate ? [tmdbCandidate] : [];
 }
 
 /** Lowercase words only, "&" as "and", and a standalone roman numeral II-X as its number -

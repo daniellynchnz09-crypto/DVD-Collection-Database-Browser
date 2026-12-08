@@ -1048,3 +1048,13 @@ Full list is in rate-limits.md section 5. Hosting research: Vercel is fine with 
     - A 503 benches a model for 20s, not 60s.
     - The list shows "N still being read" and re-checks every 10s while any are left.
   - Type-checked backend, web (lint too) and mobile. Live: the 4 stuck scans resolved (Gemini was still 503ing). Details are in barcode-scanning-pipeline.md.
+
+### 2026-12-09
+- **Servers restarted:** the user asked to run Expo and its dependencies. Started the website on :3001 and Expo, which advertises 192.168.1.146:8081. The Wi-Fi IP is unchanged. Both were checked over Wi-Fi: the website returned 200. The previous day's Expo process had exited with code 4, as it did once before.
+- **Animation field unlocked, two hybrids corrected, Lion King merged, IMDb search.**
+  - **Animation / Live Action:** the Confirm screen hid the field (locked to "Live Action") whenever TMDb said "not animated", which misses hybrids. It is now always shown, prefilled and editable.
+  - **Corrections:** asked the user first, then applied with a one-time script to Supabase and the Sheet, both read back. Mary Poppins (1964) DVD and Blu-ray became "Live Action/2D Animation", matching Bedknobs and Broomsticks. The Muppets' Wizard of Oz became "Live Action, Puppet and 3D Animation Hybrid". Mary Poppins Returns and the two-movie set were left as they are.
+  - **Lion King:** all 4 discs already said "Lion King" and no data carries "The Lion King". The alias table now sends both names to "Lion King", and the Wikidata prefill and the app's draft-sourced franchise options are run through it.
+  - **IMDb search:** an IMDb id or link in the title search looks that exact title up (OMDb, then TMDb).
+  - **Testing:** 13 parser checks pass. Live searches by link, bare id, mobile link and a TV id returned the right title, and an unknown id returned nothing. Type-checked shared, backend, mobile, web and scripts. The new script is excluded from the public build (real row ids).
+

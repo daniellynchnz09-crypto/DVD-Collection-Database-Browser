@@ -198,6 +198,21 @@ export function extractImdbIdFromPage(imdbPage: string | null | undefined): stri
   return match ? match[1] : null;
 }
 
+/** The IMDb id when typed search text is an IMDb id ("tt0058331") or an IMDb title link
+ * ("https://www.imdb.com/title/tt0058331/?ref_=...", m.imdb.com, a language prefix like
+ * imdb.com/de/title/...), else null (2026-12-09, the user's request: look a title up by its
+ * IMDb id from the Confirm screen's search box). Only the whole text counts, so a real title
+ * that merely contains "tt" and digits still searches as a title. */
+export function parseImdbIdQuery(text: string): string | null {
+  const trimmed = text.trim();
+  const bare = trimmed.match(/^(tt\d{7,10})$/i);
+  if (bare) return bare[1].toLowerCase();
+  const link = trimmed.match(
+    /^(?:https?:\/\/)?(?:[a-z0-9-]+\.)?imdb\.com\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?title\/(tt\d{7,10})(?:[/?#].*)?$/i
+  );
+  return link ? link[1].toLowerCase() : null;
+}
+
 /** Lowercases, strips a cut suffix and punctuation, collapses whitespace - for comparing
  * two title strings as "the same base movie" regardless of minor formatting differences. */
 export function normalizeTitleForMatch(title: string): string {
@@ -671,7 +686,10 @@ export const FRANCHISE_ALIASES: Record<string, string> = {
   thefastandthefurious: "The Fast and the Furious",
   theinvisibleman: "The Invisible Man",
   theinvisbleman: "The Invisible Man",
-  thelionking: "The Lion King",
+  // Merged into "Lion King", the name all 4 Lion King discs already carry (2026-12-09, the user's
+  // request) - Wikidata's series label is "The Lion King", which used to arrive as a second one.
+  lionking: "Lion King",
+  thelionking: "Lion King",
   thetencommandments: "The Ten Commandments",
   thetemcommandments: "The Ten Commandments",
   thethreestooges: "The Three Stooges",

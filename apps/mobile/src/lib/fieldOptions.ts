@@ -1,3 +1,4 @@
+import { normalizeFranchiseTag } from "@danflix/shared";
 import { supabase } from "./supabase";
 import { getAllConfirmDrafts } from "./confirmDrafts";
 import { fetchRentedByOptions } from "./scanApi";
@@ -168,10 +169,14 @@ function withDraftValues(options: FieldOptions): FieldOptions {
     studio: mergeSorted(options.studio, drafts.map((d) => d.studio)),
     animationOrLiveAction: mergeSorted(options.animationOrLiveAction, drafts.map((d) => d.animationOrLiveAction)),
     genre: mergeSorted(options.genre, drafts.flatMap((d) => splitTagList(d.genre))),
-    franchise: mergeSorted(options.franchise, [
-      ...drafts.flatMap((d) => splitTagList(d.franchise)),
-      ...members.flatMap((m) => splitTagList(m.franchise)),
-    ]),
+    // Through the same spelling table the confirm route saves with (2026-12-09), so a draft's
+    // "The Lion King" doesn't show beside the saved "Lion King" as if it were another franchise.
+    franchise: mergeSorted(
+      options.franchise,
+      [...drafts.flatMap((d) => splitTagList(d.franchise)), ...members.flatMap((m) => splitTagList(m.franchise))].map(
+        normalizeFranchiseTag
+      )
+    ),
     rentedByWho: mergeSorted(options.rentedByWho, drafts.map((d) => d.rentedByWho)),
     originalLanguage: mergeSorted(options.originalLanguage, drafts.map((d) => d.originalLanguage)),
   };

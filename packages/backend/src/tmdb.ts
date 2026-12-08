@@ -115,6 +115,13 @@ async function findTmdbIdByImdbId(imdbId: string): Promise<{ tmdbId: number; med
   return null;
 }
 
+/** The TMDb candidate for an IMDb id (movie first, then TV), or null - the fallback when OMDb
+ * doesn't know an id typed into the title search (titleTextSearch.ts, 2026-12-09). */
+export async function findTmdbCandidateByImdbId(imdbId: string): Promise<TmdbSearchCandidate | null> {
+  const found = await findTmdbIdByImdbId(imdbId);
+  return found ? resolveTmdbCandidateById(found.tmdbId, found.mediaType) : null;
+}
+
 /** Fetches the NZ/Oceania certification + primary production company for a TMDb movie id.
  * Picks the first company in TMDb's own list as "the" studio - TMDb doesn't expose a
  * "size" metric, but the first-listed company is empirically the lead/primary one for

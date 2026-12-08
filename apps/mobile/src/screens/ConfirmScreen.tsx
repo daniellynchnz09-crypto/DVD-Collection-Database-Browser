@@ -35,6 +35,7 @@ import {
   looksLikeNonMediaCategory,
   normalizeTitleForMatch,
   NOT_LISTED_REGION,
+  parseImdbIdQuery,
   partOfSeasonNoFromText,
   resolveDiskRegionText,
   seasonNoFromText,
@@ -1353,7 +1354,8 @@ export default function ConfirmScreen({
       // collapsing back to the cover-photo match.
       setShowAllCandidates(true);
       setSelected(result.candidates.length === 1 ? new Set([result.candidates[0].imdbID]) : new Set());
-      if (!manualTitle) setManualTitle(query);
+      // An IMDb id/link search (2026-12-09) prefills the found title, not the link itself.
+      if (!manualTitle) setManualTitle(parseImdbIdQuery(query) ? (result.candidates[0]?.Title ?? "") : query);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -1363,7 +1365,7 @@ export default function ConfirmScreen({
 
   /** Skips straight to the ordinary manual-entry form instead of searching OMDB at all. */
   function handleSkipTitleSearch() {
-    if (!manualTitle) setManualTitle(titleSearchQuery.trim());
+    if (!manualTitle && !parseImdbIdQuery(titleSearchQuery)) setManualTitle(titleSearchQuery.trim());
     setHasSearchedOrSkipped(true);
   }
 
@@ -1720,8 +1722,9 @@ export default function ConfirmScreen({
         // return more than one franchise claim at once (P179 is multi-valued) - joined into
         // the same comma-separated text the field already holds for Genre/Director.
         setFranchise((prev) => (prev ? prev : result.franchise.length > 0 ? result.franchise.join(", ") : prev));
-        // isAnimated === false is a confirmed "no Animation genre on TMDb" - safe to lock
-        // the field to Live Action. isAnimated === true leaves this blank rather than
+        // isAnimated === false is a confirmed "no Animation genre on TMDb" - prefilled as Live
+        // Action, but the field stays editable (2026-12-09): TMDb tags hybrids like Mary
+        // Poppins as plain live action. isAnimated === true leaves this blank rather than
         // guessing a specific style (2D/3D/Puppet/...), which TMDb doesn't tell us; the
         // field stays visible as a real dropdown for the user to pick one. isAnimated ===
         // null (no TMDb match at all) is left alone too - genuinely unknown, not "Live
@@ -1763,11 +1766,10 @@ export default function ConfirmScreen({
     ? !tmdbPreviewLoading && !tmdbPreview?.originalLanguage
     : true;
   // TMDb doesn't actually have a "Live Action" genre - only an "Animation" tag that's
-  // present or absent - so isAnimated === false is a confirmed live-action answer, and the
-  // field can be hidden entirely (locked to "Live Action" via the effect above), same as
-  // Rating/Studio hiding once TMDb has answered. isAnimated === true keeps the field
-  // visible so the user can pick the specific style TMDb doesn't know. isAnimated === null
-  // (no TMDb match) also keeps it visible, since we have no confirmed answer either way.
+  // present or absent. isAnimated === false used to hide the field entirely (locked to "Live
+  // Action" via the effect above), but TMDb's tag misses live action/animation hybrids (Mary
+  // Poppins, The Muppets' Wizard of Oz), so the field now always shows once TMDb has answered
+  // (2026-12-09, the user's request), prefilled with "Live Action" and still changeable.
   // A classic Who serial with any missing episodes (or drawn cover art) is treated as likely
   // animated regardless of what TMDb's own genre data says - TMDb has no reason to know a
   // classic serial's specific disc release is a reconstruction, so its "isAnimated: false"
@@ -1776,9 +1778,7 @@ export default function ConfirmScreen({
   const isLikelyAnimatedWhoReconstruction =
     !!selectedCandidate?.classicWhoSerial &&
     (selectedCandidate.classicWhoSerial.missingEpisodeCount > 0 || coverLooksDrawn);
-  const showAnimationField = singleSelectedImdbId
-    ? isLikelyAnimatedWhoReconstruction || (!tmdbPreviewLoading && tmdbPreview?.isAnimated !== false)
-    : true;
+  const showAnimationField = singleSelectedImdbId ? isLikelyAnimatedWhoReconstruction || !tmdbPreviewLoading : true;
   // Once TMDb has confirmed this is animated, "Live Action" itself is never a valid choice
   // for the style dropdown - filtered out only in that specific case, not for the
   // unknown/no-match case where it may still be the right answer.
@@ -3554,7 +3554,7 @@ export default function ConfirmScreen({
             value={titleSearchQuery}
             onChangeText={setTitleSearchQuery}
             onFocus={() => scrollInputRefIntoView(titleSearchInputRef)}
-            placeholder="Title"
+            placeholder="Title, or an IMDb link/ID"
             placeholderTextColor="#8193ab"
             autoFocus
           />
@@ -3701,7 +3701,7 @@ export default function ConfirmScreen({
             onFocus={() => scrollInputRefIntoView(titleSearchInputRef)}
             onSubmitEditing={handleTitleSearch}
             returnKeyType="search"
-            placeholder="Title"
+            placeholder="Title, or an IMDb link/ID"
             placeholderTextColor="#8193ab"
           />
           <TouchableOpacity
@@ -3998,14 +3998,12 @@ export default function ConfirmScreen({
       {singleSelectedImdbId && tmdbPreviewLoading && (
         <Text style={styles.hint}>Checking TMDb for Animation/Live Action...</Text>
       )}
-      {singleSelectedImdbId && !tmdbPreviewLoading && !showAnimationField && (
-        <Text style={styles.hint}>Confirmed Live Action on TMDb.</Text>
-      )}
       {showAnimationField && (
         <View style={styles.section}>
           <Text style={styles.label}>
             Animation / Live Action
             {singleSelectedImdbId && tmdbPreview?.isAnimated === true ? " (TMDb: Animation - pick a style)" : ""}
+            {singleSelectedImdbId && tmdbPreview?.isAnimated === false ? " (TMDb: Live Action - change it for a hybrid)" : ""}
           </Text>
           <SearchableModalInput
             value={animationOrLiveAction}

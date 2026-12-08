@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireScanSecret } from "@/lib/scanAuth";
 import { lookupFranchiseFromWikidata, lookupTmdbFields } from "@danflix/backend";
+import { normalizeFranchiseList } from "@danflix/shared";
 
 /**
  * A read-only "would TMDb find anything for this title" check, called from ConfirmScreen
@@ -51,9 +52,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "imdbId is required" }, { status: 400 });
   }
 
-  const [{ tmdbId, rating, studio, isAnimated, originalLanguage, genres, tvInfo }, franchise] = await Promise.all([
+  const [{ tmdbId, rating, studio, isAnimated, originalLanguage, genres, tvInfo }, wikidataFranchise] = await Promise.all([
     lookupTmdbFields(imdbId),
     lookupFranchiseFromWikidata(imdbId),
   ]);
+  // Wikidata's own series names, put through the same spelling table the confirm route uses
+  // (2026-12-09), so the prefill offers the collection's existing franchise ("Lion King")
+  // rather than Wikidata's label for it ("The Lion King") as if it were a new one.
+  const franchise = normalizeFranchiseList(wikidataFranchise);
   return NextResponse.json({ tmdbId, rating, studio, isAnimated, originalLanguage, genres, franchise, tvInfo: tvInfo ?? null });
 }
