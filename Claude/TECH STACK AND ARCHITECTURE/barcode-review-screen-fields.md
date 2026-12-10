@@ -145,3 +145,9 @@ Per the user's own request, for speed of navigation: tapping Confirm no longer g
   - `searchTitleCandidates` then returns exactly that title: OMDb's entry, else TMDb's (`findTmdbCandidateByImdbId`), else nothing.
   - The collection add-a-title picker gets it too, since it uses the same search.
   - The Title field is prefilled with the found title, not the link.
+
+## 2026-12-10 changes
+- **Collection title list: label for special features on the same disc.** The user reported this with a two-cut Pat Garrett and Billy the Kid draft.
+  - Under each title the line said "(+ special features disc)" whenever the title had special features, even when they were on the cut's own disc.
+  - The saved data was already correct. `handleAddPressed` keeps a special features disc only when it is separate from the title's own discs (the 2026-09-27 rule).
+  - The line now reads "(special features on the same disc)", or "(special features on these discs)" for a multi-disc title. It reads "(+ special features disc N)" only when a separate disc is set.

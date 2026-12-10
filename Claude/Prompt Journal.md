@@ -1058,3 +1058,11 @@ Full list is in rate-limits.md section 5. Hosting research: Vercel is fine with 
   - **IMDb search:** an IMDb id or link in the title search looks that exact title up (OMDb, then TMDb).
   - **Testing:** 13 parser checks pass. Live searches by link, bare id, mobile link and a TV id returned the right title, and an unknown id returned nothing. Type-checked shared, backend, mobile, web and scripts. The new script is excluded from the public build (real row ids).
 
+- **Christmas Carol franchise fixed:** the user asked for the Christmas Carol film they had just scanned to get the franchise "A Christmas Carol". The only match is "Christmas Carol: The Movie" (2001, DVD, added today). It had been saved with the misspelled franchise "A Chirstmas Carrol", and no other title uses either spelling. Changed it to "A Christmas Carol" in Supabase and in the Sheet (row 531, column J) with a scratchpad-only script, then read both back. This was a data fix only, so there was no code change and no repo push.
+
+### 2026-12-10
+- **Servers restarted:** the user asked to run Expo and its dependencies. Started the website on :3001 and Expo. The Wi-Fi IP is unchanged (192.168.1.146). The website returned 200 over Wi-Fi and so did Metro's /status. Expo reports that 58.1.2 is available; it wasn't updated.
+- **Collection cuts wrongly labelled as having a special features disc:** the user has a pending Pat Garrett and Billy the Kid scan with two cuts. The Titles in a Collection list said "(+ special features disc)" for both, although the features are on each cut's own disc.
+  - This was only the label. The member data already leaves out a special features disc that is one of the title's own discs, and that is what the save writes.
+  - The label now says "special features on the same disc" unless a separate disc is set.
+  - Mobile type-checks. Details are in barcode-review-screen-fields.md.

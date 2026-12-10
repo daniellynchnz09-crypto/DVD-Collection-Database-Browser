@@ -3290,7 +3290,17 @@ export default function ConfirmScreen({
                   </TouchableOpacity>
                   <Text style={styles.hint}>
                     {m.format}, disc{m.discNumbers.includes(",") ? "s" : ""} {m.discNumbers || "?"}
-                    {m.specialFeatures ? " (+ special features disc)" : ""}
+                    {/* Only a disc separate from the title's own counts as a "special features
+                        disc" (2026-12-10, the user: features on the cut's own disc are just
+                        special features on the disc) - same rule TitleSearchPicker's
+                        handleAddPressed already saves by. */}
+                    {m.specialFeatures
+                      ? m.specialFeaturesDiscNumbers?.trim()
+                        ? ` (+ special features disc${m.specialFeaturesDiscNumbers.includes(",") ? "s" : ""} ${m.specialFeaturesDiscNumbers})`
+                        : m.discNumbers.includes(",")
+                          ? " (special features on these discs)"
+                          : " (special features on the same disc)"
+                      : ""}
                   </Text>
                   <View style={styles.row}>
                     <TouchableOpacity style={styles.checkboxRow} onPress={() => toggleMemberWatchedDisc(m.key)}>
