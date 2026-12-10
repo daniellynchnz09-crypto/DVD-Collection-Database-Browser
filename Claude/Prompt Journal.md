@@ -1066,3 +1066,11 @@ Full list is in rate-limits.md section 5. Hosting research: Vercel is fine with 
   - This was only the label. The member data already leaves out a special features disc that is one of the title's own discs, and that is what the save writes.
   - The label now says "special features on the same disc" unless a separate disc is set.
   - Mobile type-checks. Details are in barcode-review-screen-fields.md.
+- **Web interface:** the user asked to run it. It was already up from earlier: http://localhost:3001, and 192.168.1.146:3001 on Wi-Fi.
+- **Disney and Pixar home rows:** the user asked for six scrollable rows on Home: Disney Animated, Disney 3D Animated, Disney 2D Animated, Pixar, Old Disney (1920-1960) and Disney Renaissance (1990-2006).
+  - **Definitions** (asked first): Disney means not Pixar. Old and Renaissance are animated only. Only pure animation counts, so hybrids are left out. The rows are mixed into the scroll.
+  - **Pixar as "Disney":** midway, the user pointed out that some Pixar films have the studio "Disney". There were 11 such rows, none scanned yet. I added a list of Pixar feature IMDb ids (29, each checked against OMDb).
+  - **Testing:** queried across all rows, every Pixar film credited as "Disney" landed in Pixar and none in the Disney rows.
+  - **Placement:** the first version bunched the rows at the end of the scroll (rows 44-65 of 66). They got their own slot in the rotation and now land at rows 4-35.
+  - **Settings:** they can be hidden as a group ("Disney and Pixar rows").
+  - **Live results:** Pixar 4, Renaissance 12, Disney Animated 23, 3D 4, 2D 18, Old 6. The web app type-checks and lints. Details are in WEB APP DESIGN.md.

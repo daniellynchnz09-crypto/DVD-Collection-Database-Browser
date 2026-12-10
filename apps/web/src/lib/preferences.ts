@@ -36,6 +36,7 @@ export const HOME_ROW_GROUPS: { id: string; label: string; match: string[] }[] =
   { id: "collection", label: "Box set rows", match: ["collection:"] },
   { id: "decade", label: "Decade rows", match: ["decade:"] },
   { id: "facet", label: "Format and category rows (4K, Blu-ray, Shorts, Animation...)", match: ["format:", "type:", "anim:"] },
+  { id: "studio", label: "Disney and Pixar rows", match: ["studio:"] },
 ];
 
 export function readPreferences(): Preferences {

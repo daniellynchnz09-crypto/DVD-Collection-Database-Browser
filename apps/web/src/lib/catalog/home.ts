@@ -235,7 +235,61 @@ type PlanRow =
   | { kind: "genre"; id: string; name: string; count: number }
   | { kind: "collection"; id: string; set: CollectionSet }
   | { kind: "decade"; id: string; decade: number }
-  | { kind: "facet"; id: string; title: string; label: string; filter: (q: CardQuery) => CardQuery };
+  | {
+      kind: "facet";
+      id: string;
+      title: string;
+      label: string;
+      filter: (q: CardQuery) => CardQuery;
+      /** Release order instead of A-Z (the Disney/Pixar rows read as a timeline). */
+      chronological?: boolean;
+      /** Overrides HOME_MIN_ROW_TITLES - rows the user asked for by name show even when short. */
+      minTitles?: number;
+      limit?: number;
+    };
+
+// ---- Disney / Pixar rows (the user's request, 2026-12-10) ----------------------------------
+// "Disney" = any studio naming Disney (Walt Disney Productions/Pictures/Feature Animation/
+// Animation Studios, DisneyToon, Disney Television Animation, plain "Disney"), but NOT Pixar -
+// Pixar films only go in the Pixar row. Touchstone/Buena Vista aren't Disney here.
+// "Animated" = pure animation only: live-action hybrids (Mary Poppins, the 2019 Lion King) and
+// Puppet are left out. A 2D/3D hybrid shows in both the 2D and the 3D row. The Old Disney and
+// Renaissance rows are animated only, with the user's own year ranges (inclusive).
+//
+// Some Pixar films carry the studio "Disney" (rows that came from the Sheet - the user flagged
+// it: Toy Story 1-4, Monsters Inc, The Incredibles 1-2, Ratatouille, Inside Out, Soul, Lightyear),
+// so Pixar is also recognised by IMDb id. Every Pixar feature through 2025 (ids checked against
+// OMDb 2026-12-10); later ones are caught by their TMDb studio, "Pixar", once synced.
+const PIXAR_FEATURE_IMDB_IDS = [
+  "tt0114709", "tt0120623", "tt0120363", "tt0198781", "tt0266543", "tt0317705", "tt0317219", "tt0382932",
+  "tt0910970", "tt1049413", "tt0435761", "tt1216475", "tt1217209", "tt1453405", "tt2096673", "tt1979388",
+  "tt2277860", "tt3606752", "tt2380307", "tt3606756", "tt1979376", "tt7146812", "tt2948372", "tt12801262",
+  "tt8097030", "tt10298810", "tt15789038", "tt22022452", "tt4900148",
+];
+/** Case-insensitive regex for imdb_page (a full IMDb link). `tt\d+` ids can't prefix one
+ * another inside a link's `/title/ttNNN/` segment, so the trailing slash keeps it exact. */
+const PIXAR_IMDB_PATTERN = PIXAR_FEATURE_IMDB_IDS.map((id) => `${id}/`).join("|");
+const disneyStudio = (q: CardQuery) =>
+  q.ilike("studio", "%disney%").not("studio", "ilike", "%pixar%").not("imdb_page", "imatch", PIXAR_IMDB_PATTERN);
+const pureAnimation = (q: CardQuery) =>
+  q
+    .or("animation_or_live_action.ilike.*anim*,animation_or_live_action.ilike.*stop-motion*,animation_or_live_action.ilike.*claymation*")
+    .not("animation_or_live_action", "ilike", "%live action%");
+const disneyAnimated = (q: CardQuery) => pureAnimation(disneyStudio(q));
+const releasedBetween = (q: CardQuery, fromYear: number, toYear: number) =>
+  q.gte("release_date", `${fromYear}-01-01`).lt("release_date", `${toYear + 1}-01-01`);
+const STUDIO_ROW = { label: "Studio", chronological: true, minTitles: 1, limit: FRANCHISE_ROW_LIMIT } as const;
+
+function studioRows(): PlanRow[] {
+  return [
+    { kind: "facet", id: "studio:disney-animated", title: "Disney Animated Movies", ...STUDIO_ROW, filter: disneyAnimated },
+    { kind: "facet", id: "studio:disney-3d", title: "Disney 3D Animated Movies", ...STUDIO_ROW, filter: (q) => disneyAnimated(q).ilike("animation_or_live_action", "%3D%") },
+    { kind: "facet", id: "studio:disney-2d", title: "Disney 2D Animated Movies", ...STUDIO_ROW, filter: (q) => disneyAnimated(q).ilike("animation_or_live_action", "%2D%") },
+    { kind: "facet", id: "studio:pixar", title: "Pixar Movies", ...STUDIO_ROW, filter: (q) => q.or(`studio.ilike.*pixar*,imdb_page.imatch.${PIXAR_IMDB_PATTERN}`) },
+    { kind: "facet", id: "studio:disney-old", title: "Old Disney Movies (1920 - 1960)", ...STUDIO_ROW, filter: (q) => releasedBetween(disneyAnimated(q), 1920, 1960) },
+    { kind: "facet", id: "studio:disney-renaissance", title: "Disney Renaissance Movies (1990 - 2006)", ...STUDIO_ROW, filter: (q) => releasedBetween(disneyAnimated(q), 1990, 2006) },
+  ];
+}
 
 /** Extra, non-franchise/genre/set rows sprinkled between the others for variety. */
 function extraRows(): PlanRow[] {
@@ -254,7 +308,9 @@ function extraRows(): PlanRow[] {
 }
 
 /** Interleave order, so the tail alternates between kinds instead of 60 franchises in a row. */
-const PLAN_PATTERN = ["franchise", "collection", "genre", "franchise", "extra", "collection", "genre"] as const;
+// The Disney/Pixar rows ("studio") get their own slot so they're spread through the first few
+// screens rather than bunched at the end, where the extras pile up once other kinds run out.
+const PLAN_PATTERN = ["franchise", "collection", "genre", "studio", "franchise", "extra", "collection", "genre"] as const;
 
 export async function buildHomePlan(seed: number): Promise<PlanRow[]> {
   const [franchises, genres, sets] = await Promise.all([listFranchises(), listGenres(), listCollectionSets()]);
@@ -282,6 +338,7 @@ export async function buildHomePlan(seed: number): Promise<PlanRow[]> {
       rngFor(seed, "plan:collection"),
     ),
     extra: shuffle(extraRows(), rngFor(seed, "plan:extra")),
+    studio: shuffle(studioRows(), rngFor(seed, "plan:studio")),
   };
 
   const plan: PlanRow[] = [];
@@ -319,7 +376,7 @@ async function fetchPlanRowTitles(row: PlanRow, seed: number): Promise<TitleCard
         rand,
       );
     case "facet":
-      return windowedRows(row.id, row.filter, byTitle, rand);
+      return windowedRows(row.id, row.filter, row.chronological ? byReleaseAsc : byTitle, rand, row.limit);
   }
 }
 
@@ -366,7 +423,10 @@ export async function loadHomePlanRows(
     const titleLists = await Promise.all(slice.map((r) => fetchPlanRowTitles(r, seed)));
     const keep = slice
       .map((r, i) => ({ r, titles: titleLists[i] }))
-      .filter(({ r, titles }) => titles.length >= (r.kind === "collection" ? MIN_COLLECTION_MEMBERS : HOME_MIN_ROW_TITLES));
+      .filter(
+        ({ r, titles }) =>
+          titles.length >= (r.kind === "collection" ? MIN_COLLECTION_MEMBERS : r.kind === "facet" && r.minTitles ? r.minTitles : HOME_MIN_ROW_TITLES),
+      );
     const cardGroups = await toCardGroups(keep.map((k) => k.titles));
     keep.forEach(({ r }, i) => {
       if (cardGroups[i].length > 0) rows.push({ ...planRowHeader(r), cards: cardGroups[i] });
