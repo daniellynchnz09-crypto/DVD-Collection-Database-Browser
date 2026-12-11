@@ -1,4 +1,14 @@
+import { networkInterfaces } from "node:os";
 import type { NextConfig } from "next";
+
+/** This PC's own IPv4 addresses (Wi-Fi, Ethernet, ...), so the dev site works when opened by
+ * LAN address. Only this machine's addresses - not a whole subnet - and only dev uses them. */
+function lanAddresses(): string[] {
+  return Object.values(networkInterfaces())
+    .flat()
+    .filter((a) => a !== undefined && a.family === "IPv4" && !a.internal)
+    .map((a) => a!.address);
+}
 
 // Supabase project host for Storage signed URLs - read from env so the private and public
 // builds (different projects) each allow only their own host.
@@ -22,8 +32,10 @@ const nextConfig: NextConfig = {
 
   // Dev only: Next 16 blocks its dev scripts for any origin but localhost, so the site opened
   // on the phone over the LAN (the same address the scanner app uses) rendered but never
-  // hydrated - links worked, the Back button and search didn't (found 2026-10-06).
-  allowedDevOrigins: ["192.168.1.70"],
+  // hydrated - links worked, the Back button and search didn't (found 2026-10-06). It was a
+  // hard-coded IP until 2026-12-12, when the PC's address changed (.70 -> .146) and the same
+  // dead/slow Back button came back; now it's this machine's own LAN addresses, read at startup.
+  allowedDevOrigins: lanAddresses(),
 
   // Baseline response headers for every page and route (2026-10-07 security pass, ahead of the
   // public Vercel deploy): no MIME sniffing, no framing by other sites (the taste-profile edit
