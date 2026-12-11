@@ -460,3 +460,6 @@ Fix:
   - Megamind: Blu-ray 3D.
   - Both Incredibles 4K sets: "4K ULTRA HD + 2 DISC BLU-RAY", 3 discs, which is correct.
   - Frozen II and Lightyear (no banner): Blu-ray, unchanged.
+- **Follow-up, same day: a Minions Blu-ray 3D scan still showed Blu-ray.** The cover read was correct: banner "BLU-RAY 3D", both sides Blu-Ray 3D. But the confirm screen lets a specific barcode-listing format win outright. The listing "Minions (3d Blu-ray/blu-ray/uv) … [blu-ray]" gave "Blu-Ray", because `extractFormatHint` had no 3D pattern.
+  - Fix: `extractFormatHint` now recognises "3D Blu-ray"/"Blu-ray 3D" as Blu-Ray 3D. In `guessFormatBeforeRegionCheck`, a plain "Blu-Ray" listing also gives way to the cover's "Blu-Ray 3D"/"4K UHD Blu-Ray" (`combineCoverFormatReads`).
+  - The same scan's disc count of 2 came from the back cover's printed "2 DISCS" (3D plus 2D discs), not the UltraViolet digital copy. The user confirmed the case only holds the 3D disc because a previous owner didn't put the 2D disc back. The disc-count rules were left unchanged.

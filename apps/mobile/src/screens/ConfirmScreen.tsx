@@ -843,7 +843,10 @@ export default function ConfirmScreen({
     // scanResolver.ts mirrors this exact same distinction for when it bothers calling the
     // vision model at all (see its own comment) - a specific text hint always wins outright,
     // but "DVD" specifically gets cross-checked against a real product photo when one exists.
-    if (hint && hint !== "DVD") return hint;
+    // ...except that a plain "Blu-Ray" listing gives way to the user's own cover photos
+    // reading "Blu-Ray 3D"/"4K UHD Blu-Ray" (2026-12-11, the user's Minions scan: the photos
+    // said Blu-ray 3D, the listing's "[blu-ray]" won).
+    if (hint && hint !== "DVD") return combineCoverFormatReads([hint, coverFormatGuess]) ?? hint;
     return visionFormatGuess?.format ?? listingTextExtraction?.format ?? coverFormatGuess ?? hint ?? "DVD";
   }
   const [discCount, setDiscCount] = useState(

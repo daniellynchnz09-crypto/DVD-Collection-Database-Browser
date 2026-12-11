@@ -12,6 +12,8 @@
 // same format.
 const FORMAT_PATTERNS: { pattern: RegExp; format: string }[] = [
   { pattern: /\b4k|ultra ?hd|uhd\b/i, format: "4K UHD Blu-Ray" },
+  // "Minions (3d Blu-ray/blu-ray/uv)" - a 3D listing (2026-12-11, the user's Minions scan).
+  { pattern: /\b3d[\s-]*blu-?ray\b|\bblu-?ray[\s-]*3d\b/i, format: "Blu-Ray 3D" },
   { pattern: /\bblu-?ray\b/i, format: "Blu-Ray" },
   { pattern: /\bvhs\b/i, format: "VHS" },
   { pattern: /\bdvd\b/i, format: "DVD" },
