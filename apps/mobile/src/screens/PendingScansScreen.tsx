@@ -78,6 +78,10 @@ export interface PendingScan {
         title: string | null;
         mediaType: "Movie" | "TV Series" | "Unclear";
         format: "DVD" | "Blu-Ray" | "Blu-Ray 3D" | "4K UHD Blu-Ray" | "VHS" | "CD Movie" | null;
+        // The format banner's words, verbatim (2026-12-11). When present, the server has
+        // already worked format/extraDiscs out from them (discConfigFromBannerText), so a
+        // photo with banner text is the one to trust for extra discs. Absent on older scans.
+        formatBannerText?: string | null;
         discCount: number | null;
         rating: "G" | "PG" | "M" | "R12" | "R13" | "R15" | "R16" | "R18" | null;
         // Added 2026-09-29 - see coverVision.ts's own comment on why these exist (a real

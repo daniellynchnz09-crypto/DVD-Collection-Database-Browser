@@ -24,6 +24,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import {
   cleanProductTitleForSearch,
+  combineCoverFormatReads,
+  discConfigFromBannerText,
   DISC_CONDITION_VALUES,
   extractDiskRegionHint,
   extractFormatHint,
@@ -728,7 +730,10 @@ export default function ConfirmScreen({
   // the way it does for pickFrontCoverPath's case-image choice, since a genuinely legible
   // read is trustworthy regardless of which side happened to show it.
   const coverAnalysis = scan.resolved_candidates?.coverAnalysis ?? [];
-  const coverFormatGuess = coverAnalysis.map((a) => a.analysis.format).find((f) => f != null) ?? null;
+  // Front first as before, but a plain "Blu-Ray" read gives way to a "Blu-Ray 3D"/"4K UHD
+  // Blu-Ray" read from the other photo (2026-12-11, the user: a Blu-ray 3D scanned as Blu-ray -
+  // the 3D logo can be on only one side of the case).
+  const coverFormatGuess = combineCoverFormatReads(coverAnalysis.map((a) => a.analysis.format));
   const coverDiscCountGuess = coverAnalysis.map((a) => a.analysis.discCount).find((c) => c != null) ?? null;
   const coverRatingGuess = coverAnalysis.map((a) => a.analysis.rating).find((r) => r != null) ?? null;
   // Added 2026-10-01 - a second, independent confirming signal (alongside the missing-episode
@@ -764,7 +769,16 @@ export default function ConfirmScreen({
   // extraDiscs defaults to "NONE" (never null - see coverVision.ts), so "first non-null" would
   // just lock onto whichever photo was analyzed first even if a LATER photo is the one that
   // actually shows the banner - find the first one that reported real extras instead.
-  const coverExtraDiscsGuess = coverAnalysis.map((a) => a.analysis.extraDiscs).find((e) => e !== "NONE") ?? undefined;
+  // A photo whose banner words name a disc format settles it, "NONE" included (2026-12-11, the
+  // user: "BLU-RAY + DIGITAL HD" banners were read as two discs) - the other photo's own guess
+  // can't add a disc the banner doesn't list.
+  const bannerExtraDiscs = coverAnalysis.find((a) => discConfigFromBannerText(a.analysis.formatBannerText))?.analysis.extraDiscs;
+  const coverExtraDiscsGuess =
+    bannerExtraDiscs !== undefined
+      ? bannerExtraDiscs === "NONE"
+        ? undefined
+        : bannerExtraDiscs
+      : (coverAnalysis.map((a) => a.analysis.extraDiscs).find((e) => e !== "NONE") ?? undefined);
   const coverDiscConfig = deriveDiscConfigFromExtraDiscs(coverFormatGuess ?? "", coverExtraDiscsGuess);
   // A back cover explicitly listing "Special Features"/"Bonus Features" is its own separate
   // signal from a banner-implied bonus disc - the features can just be on the movie's own

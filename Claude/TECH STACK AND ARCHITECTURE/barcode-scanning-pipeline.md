@@ -436,3 +436,27 @@ The user's request: when the day's UPCitemdb lookups run out, keep the barcode f
 - One request resolved 2 and put 2 off. That run had already used most of its budget, so it stopped rather than wait.
 - Re-checking every 10 seconds, as the app now does, resolved the other 2 within about 2.5 minutes.
 - The in-run wait itself was not seen live.
+
+## Format banner words decide format and disc count (2026-12-11)
+The user reported three problems from a scanning run.
+
+- **"+ Digital" counted as a disc.** On Alice Through the Looking Glass ("BLU-RAY + DIGITAL HD") and Ice Age 3 ("INCLUDES DVD + DIGITAL COPY"), the front-cover read reported an extra disc, though each case holds one. The prompt already said a digital copy isn't a disc, and the model ignored it.
+- **Banner colour beat banner words.** The prompt's "blue band = Blu-ray" rule made the blue "DVD + DIGITAL COPY" banner read as Blu-ray.
+- **A Blu-ray 3D saved as plain Blu-ray.** The exact case wasn't found: every scan from the run was confirmed, and Megamind, the run's only Blu-ray 3D read, came out right. Two likely causes are covered below.
+
+Fix:
+- **Banner text read out.** `coverVision.ts` asks for a new `formatBannerText` field, the banner's words verbatim. The format rule now puts the printed words first and uses colour only as a fallback. "3D" printed anywhere on either side means Blu-ray 3D.
+- **Format and extra discs worked out in code.** `discConfigFromBannerText` (shared `formatHints.ts`) turns the banner text into a format and disc count:
+  - Parts are split on "+", "&", "AND" and "PLUS".
+  - A digital part is skipped.
+  - "2 DISC BLU-RAY" counts as 2 discs.
+  - "3D" with Blu-ray gives Blu-ray 3D.
+  - A "BONUS DISC" part counts as one extra disc.
+  - When the banner names a disc format, this overrides the model's own format and extraDiscs. The one exception: a "Blu-Ray 3D" the model saw elsewhere still upgrades a banner that only says Blu-ray.
+- **Combining front and back reads.** ConfirmScreen now uses `combineCoverFormatReads`. The front still comes first, but a plain "Blu-Ray" gives way to a "Blu-Ray 3D" or "4K UHD Blu-Ray" from the other photo. Before, the first photo's plain Blu-ray won even when the other side showed the 3D logo. For extra discs, a photo whose banner names a format now settles it, "NONE" included.
+- **Testing:** 17 parser and combiner checks pass. A live run of the updated reader on the real covers gave:
+  - Alice: Blu-ray, 1 disc.
+  - Ice Age 3: DVD, 1 disc.
+  - Megamind: Blu-ray 3D.
+  - Both Incredibles 4K sets: "4K ULTRA HD + 2 DISC BLU-RAY", 3 discs, which is correct.
+  - Frozen II and Lightyear (no banner): Blu-ray, unchanged.

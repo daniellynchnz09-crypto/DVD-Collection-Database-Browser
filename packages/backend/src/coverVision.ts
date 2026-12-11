@@ -1,3 +1,4 @@
+import { discConfigFromBannerText } from "@danflix/shared";
 import { generateGeminiJsonWithModel } from "./geminiRequest";
 import { buildOrientationPreviews } from "./imageCrop";
 
@@ -81,10 +82,11 @@ First decide which side this is, as "side": "front", "back", or "unclear" if you
 Then, regardless of which side it is, read whatever of the following you can actually find printed on it:
 - "title": the exact title as printed on the case (the main release title - if a specific cut/edition is named, e.g. "The Final Cut" or "Director's Cut", include that suffix exactly as printed). Null if no legible title text is visible at all.
 - "mediaType": "Movie" if this is a single film, "TV Series" if the case is for a TV show/season (look for wording like "Season", "Series", "The Complete First Season", multi-episode listings), or "Unclear" if you cannot tell.
-- "format": the disc format, read from the top edge banner/header band on the case (the strip of colour running along the top of the cover, distinct from the poster art below it) - "4K UHD Blu-Ray" (black background band, silver/white "4K ULTRA HD" text), "Blu-Ray 3D" (a blue band like plain Blu-Ray, but explicitly labelled "3D" - often with a glasses icon), "Blu-Ray" (blue-toned band, no "3D" wording), "DVD" (no such coloured band at all), "VHS" (a cassette, not a disc case), "CD Movie" (a CD jewel/slim case), or "Unclear" if a band is present but you can't tell which of these it is. Only answer "DVD" when you're confident there's genuinely no banner - not just when the banner itself is illegible.
+- "formatBannerText": the words printed in the format banner/header band along the top edge of the case (the strip running across the top of the cover, above the poster art), copied exactly as printed, including every "+" and any "DIGITAL"/"DIGITAL COPY"/"DIGITAL HD" wording - e.g. "BLU-RAY + DIGITAL HD", "INCLUDES DVD + DIGITAL COPY", "4K ULTRA HD + 2 DISC BLU-RAY", "BLU-RAY 3D + BLU-RAY", "BLU-RAY COLLECTOR'S EDITION". Include a "3D" or "Blu-ray 3D" logo that sits in or right beside the banner. Null if there is no banner on this side or its words aren't legible.
+- "format": the disc format. Decide it from the WORDS printed in the banner first - the banner's colour is only a fallback for when its words can't be read (a blue band that says "DVD" is a DVD, not a Blu-ray). "4K UHD Blu-Ray" ("4K ULTRA HD"/"UHD" wording, usually a black band with silver/white text), "Blu-Ray 3D" (the words "3D" or "BLU-RAY 3D", or a Blu-ray 3D logo/"3D" badge, printed anywhere on this side - in the banner, beside the title, or on a back cover's spec block or logo row; often with a 3D-glasses icon), "Blu-Ray" (Blu-ray wording or logo with no "3D" anywhere), "DVD" (DVD wording, or no coloured band at all), "VHS" (a cassette, not a disc case), "CD Movie" (a CD jewel/slim case), or "Unclear" if a band is present but you can't tell which of these it is. Only answer "DVD" from a missing banner when you're confident there's genuinely no banner - not just when the banner itself is illegible.
 - "discCount": the total number of discs this case holds, as a plain integer, if a spec block or spine text states it (e.g. "2-Disc Set", "3 Discs"). Null if not stated anywhere visible.
 - "rating": this collection's classification scheme is New Zealand's OFLC system, printed as a small logo (a coloured box with the letter/code in it) usually in a bottom corner of the cover - one of "G", "PG", "M", "R12", "R13", "R15", "R16", "R18". If the logo shown is a different country's classification system (e.g. a US MPAA rating like "PG-13", a UK BBFC logo like "15"), do not translate it - answer "Unclear" instead, since only a genuine NZ/OFLC logo should be reported here. Null if no rating logo is visible at all.
-- "extraDiscs": ONLY relevant when you can see the top-edge format banner described above (a back cover usually has no such banner). Check whether the banner lists MORE than one disc format together (e.g. "4K UHD + BLU-RAY", "BLU-RAY + DVD", "4K UHD + BLU-RAY + BONUS DISC"): "ONE_EXTRA" if it names exactly one additional format/disc alongside the primary one, "TWO_EXTRA" if it names two additional real discs (a second format word plus a generic "BONUS DISC" mention both count as the two extras), "NONE" if the banner only names the one primary format, or if no banner is visible at all. Do NOT guess what format an unlabeled "BONUS DISC" itself is - just report that it's there. IMPORTANT: "DIGITAL DOWNLOAD"/"DIGITAL COPY"/"DIGITAL" is NOT a disc - never count it as one of the extras (a banner reading "4K UHD + BLU-RAY + DIGITAL DOWNLOAD" is "ONE_EXTRA", the same as "4K UHD + BLU-RAY" alone).
+- "extraDiscs": ONLY relevant when you can see the top-edge format banner described above (a back cover usually has no such banner). Check whether the banner lists MORE than one disc format together (e.g. "4K UHD + BLU-RAY", "BLU-RAY + DVD", "4K UHD + BLU-RAY + BONUS DISC"): "ONE_EXTRA" if it names exactly one additional format/disc alongside the primary one, "TWO_EXTRA" if it names two additional real discs (a second format word plus a generic "BONUS DISC" mention both count as the two extras), "NONE" if the banner only names the one primary format, or if no banner is visible at all. Do NOT guess what format an unlabeled "BONUS DISC" itself is - just report that it's there. IMPORTANT: "DIGITAL DOWNLOAD"/"DIGITAL COPY"/"DIGITAL HD"/"DIGITAL" is NOT a disc - it's a download code - never count it as one of the extras (a banner reading "4K UHD + BLU-RAY + DIGITAL DOWNLOAD" is "ONE_EXTRA", the same as "4K UHD + BLU-RAY" alone, and "BLU-RAY + DIGITAL HD" or "DVD + DIGITAL COPY" is "NONE" - one disc).
 - "specialFeaturesListed": true if this side indicates the disc includes ANY bonus content beyond the main feature - not only the classic "Special Features"/"Bonus Features"/"Extras" heading followed by an itemized list (deleted scenes, making-of, commentary, featurettes, gag reel, etc.), typically part of a back cover's spec block, but ALSO any shorter banner-style callout woven into other cover text that gives the same impression without a heading+list of its own - e.g. "Includes Exclusive Bonus", "Bonus Content", "Plus Bonus Features", "Exclusive Extras", "Featuring an all-new interview with...", or similar wording naming or implying even just one extra mini-featurette/interview/behind-the-scenes piece. Treat any of these phrasings as equivalent - the disc doesn't need its own dedicated "Special Features" section printed for this to be true. false if this side is legible enough to be confident NO such heading, list, or bonus-content callout of any kind is printed on it. Null if you genuinely can't tell (too blurry/cropped, or a front cover with no spec block/callout visible at all to judge from).
 - "region": the disc region coding printed anywhere on this side - a small logo or line of text (e.g. "Region 4", "Region A", "Region Free", "All Regions", "Region 0"). Also include a video-standard mark if one is printed - "PAL" or "NTSC", often in the spec block or beside the region mark (e.g. report "PAL Region 0", or just "PAL" if that's all there is). On a BACK cover specifically, look just above the rating logo (that logo itself usually sits in the bottom-right corner - see "rating" above) - the region mark is commonly a small icon/text directly above it, easy to miss if you only scan the main spec block. It can also appear near the format banner, or on the front cover instead of the back, so check whichever side this actually is rather than assuming it's back-cover-only or spec-block-only. IMPORTANT - a Blu-ray region-free disc is very often marked with a COMBINED badge: three small hexagons joined together in a honeycomb/triangle cluster, each with one letter inside ("A", "B", "C" - typically A on top, B and C below it) - this single combined icon means the disc plays in ALL THREE Blu-ray regions, not just whichever one letter happens to be most visible or centred. If you see this three-hexagon cluster badge (regardless of which single letter you can read most clearly within it), report "Region Free" - never report just one of its three letters, since that would wrongly describe a disc as single-region-locked when it's actually region-free. A genuinely single-region disc shows only ONE hexagon/letter on its own, with no honeycomb cluster of three. Likewise, a DVD region-free disc is often marked with a small region badge (usually a globe, or a disc/circle shape, sometimes with a DVD logo) that has the word "ALL" printed inside or right beside it where a region number would normally be - that badge means the disc plays in every region. If you see it, report "Region ALL" (add PAL/NTSC if printed, e.g. "Region ALL PAL") - never null just because the badge has a word instead of a number. The same kind of badge showing "0" means region 0, also every region - report "Region 0". Report exactly what's printed, verbatim - do not translate/resolve a country name yourself, just report it as printed if that's genuinely all that's shown (e.g. "UK"). Null if no region information is printed anywhere on this side at all.
 - "releaseName": a distinct packaging/marketing EDITION name printed on the case, separate from the film's own base title - e.g. "Night Shift Edition", "Special Edition", "Collector's Edition", "Ultimate Edition", "Steelbook Edition". This is different from a specific CUT of the film (e.g. "The Final Cut", "Director's Cut", "Theatrical Cut") - a cut name belongs in "title" instead, per the rule above, not here. Report the edition name only, exactly as printed (e.g. "Night Shift Edition", not "Five Nights at Freddy's Night Shift Edition"). Null if no such edition/release name is printed anywhere on this side, or if the only relevant wording found is a cut name already reported in "title".
@@ -107,6 +109,12 @@ export interface CoverVisionResult {
    * show the format at all - unlike formatVision.ts, which is only ever called once a
    * format banner is already known to be the thing being photographed. */
   format: "DVD" | "Blu-Ray" | "Blu-Ray 3D" | "4K UHD Blu-Ray" | "VHS" | "CD Movie" | null;
+  /** The format banner's own words, verbatim (2026-12-11). When they name a disc format,
+   * `format` and `extraDiscs` are worked out from them by discConfigFromBannerText
+   * (packages/shared) rather than taken from the model's own choice, which counted "+ DIGITAL"
+   * copies as discs and judged a blue "DVD + DIGITAL COPY" banner Blu-ray by its colour.
+   * Optional: scans read before this date don't have it. */
+  formatBannerText?: string | null;
   discCount: number | null;
   /** This collection's real NZ/Oceania classification scheme (packages/shared/src/
    * titleParsing.ts's VALID_NZ_RATINGS) - null if no rating logo is visible, or if a
@@ -232,6 +240,7 @@ export async function detectCoverFromImage(
               side: { type: "STRING", enum: [...SIDE_OPTIONS] },
               title: { type: "STRING", nullable: true },
               mediaType: { type: "STRING", enum: [...MEDIA_TYPE_OPTIONS] },
+              formatBannerText: { type: "STRING", nullable: true },
               format: { type: "STRING", enum: [...FORMAT_OPTIONS] },
               discCount: { type: "INTEGER", nullable: true },
               rating: { type: "STRING", enum: [...RATING_OPTIONS] },
@@ -255,6 +264,7 @@ export async function detectCoverFromImage(
       side?: string;
       title?: string | null;
       mediaType?: string;
+      formatBannerText?: string | null;
       format?: string;
       discCount?: number | null;
       rating?: string;
@@ -272,10 +282,21 @@ export async function detectCoverFromImage(
 
     if (!parsed.side || !(SIDE_OPTIONS as readonly string[]).includes(parsed.side)) return null;
 
-    const format =
+    const modelFormat =
       parsed.format && (FORMAT_OPTIONS as readonly string[]).includes(parsed.format) && parsed.format !== "Unclear"
         ? (parsed.format as CoverVisionResult["format"])
         : null;
+    const formatBannerText =
+      typeof parsed.formatBannerText === "string" && parsed.formatBannerText.trim() ? parsed.formatBannerText.trim() : null;
+    // The banner's own words decide format and extra discs when they name a disc format (see
+    // CoverVisionResult.formatBannerText). A "3D" the model saw elsewhere on the cover (a logo
+    // beside the title, the back's logo row) still upgrades a banner that only says Blu-ray.
+    const fromBanner = discConfigFromBannerText(formatBannerText);
+    const format: CoverVisionResult["format"] = fromBanner
+      ? fromBanner.format === "Blu-Ray" && modelFormat === "Blu-Ray 3D"
+        ? "Blu-Ray 3D"
+        : fromBanner.format
+      : modelFormat;
     const mediaType = (MEDIA_TYPE_OPTIONS as readonly string[]).includes(parsed.mediaType ?? "")
       ? (parsed.mediaType as CoverVisionResult["mediaType"])
       : "Unclear";
@@ -283,9 +304,11 @@ export async function detectCoverFromImage(
       parsed.rating && (RATING_OPTIONS as readonly string[]).includes(parsed.rating) && parsed.rating !== "Unclear"
         ? (parsed.rating as CoverVisionResult["rating"])
         : null;
-    const extraDiscs = (EXTRA_DISCS_OPTIONS as readonly string[]).includes(parsed.extraDiscs ?? "")
-      ? (parsed.extraDiscs as CoverVisionResult["extraDiscs"])
-      : "NONE";
+    const extraDiscs: CoverVisionResult["extraDiscs"] = fromBanner
+      ? fromBanner.extraDiscs
+      : (EXTRA_DISCS_OPTIONS as readonly string[]).includes(parsed.extraDiscs ?? "")
+        ? (parsed.extraDiscs as CoverVisionResult["extraDiscs"])
+        : "NONE";
     const artStyle = parsed.artStyle === "drawn" || parsed.artStyle === "photographic" ? parsed.artStyle : null;
 
     return {
@@ -293,6 +316,7 @@ export async function detectCoverFromImage(
       title: typeof parsed.title === "string" && parsed.title.trim() ? parsed.title.trim() : null,
       mediaType,
       format,
+      formatBannerText,
       discCount: typeof parsed.discCount === "number" && parsed.discCount > 0 ? parsed.discCount : null,
       rating,
       extraDiscs,

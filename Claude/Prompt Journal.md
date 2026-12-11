@@ -1074,3 +1074,11 @@ Full list is in rate-limits.md section 5. Hosting research: Vercel is fine with 
   - **Placement:** the first version bunched the rows at the end of the scroll (rows 44-65 of 66). They got their own slot in the rotation and now land at rows 4-35.
   - **Settings:** they can be hidden as a group ("Disney and Pixar rows").
   - **Live results:** Pixar 4, Renaissance 12, Disney Animated 23, 3D 4, 2D 18, Old 6. The web app type-checks and lints. Details are in WEB APP DESIGN.md.
+
+### 2026-12-11
+- **Servers restarted:** the user asked to run Expo and its dependencies. Started the website on :3001 and Expo. The Wi-Fi IP is unchanged (192.168.1.146). The website and Metro's /status both returned 200 over Wi-Fi. Expo 58.1.2 is still available, not updated.
+- **Scanner fixes from a scanning run:** the user reported a Blu-ray 3D read as Blu-ray, "(format) + Digital" banners counted as an extra disc, and two Narnia franchises.
+  - **Investigation:** went through the run's 102 scans and looked at the cover photos. Alice Through the Looking Glass ("BLU-RAY + DIGITAL HD") and Ice Age 3 ("INCLUDES DVD + DIGITAL COPY", also misread as Blu-ray from the banner colour) were both read as having an extra disc. The specific Blu-ray 3D wasn't found: every scan was confirmed, and the run's only 3D read, Megamind, was right.
+  - **Fix:** the cover read now returns the banner's words, and code works out format and disc count from them, skipping digital parts. Any photo showing 3D/4K wins over a plain Blu-ray from the other side.
+  - **Testing:** 17 unit checks pass. A live re-read of 7 of the user's real covers gave the right answer for all 7. Details are in barcode-scanning-pipeline.md.
+  - **Narnia:** "Nania" was merged into "The Chronicles of Nania", the user's spelling. Prince Caspian and The Lion, the Witch & the Wardrobe were changed in Supabase and the Sheet (rows 2246, 2492) and read back. Aliases now send Nania and the Narnia spellings there.

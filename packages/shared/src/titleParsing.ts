@@ -690,6 +690,15 @@ export const FRANCHISE_ALIASES: Record<string, string> = {
   // request) - Wikidata's series label is "The Lion King", which used to arrive as a second one.
   lionking: "Lion King",
   thelionking: "Lion King",
+  // "Nania" merged into "The Chronicles of Nania", the user's spelling (2026-12-11, the user's
+  // request). The "Narnia" spellings (Wikidata's series label) go to the same franchise so a
+  // prefill can't start a third one.
+  nania: "The Chronicles of Nania",
+  narnia: "The Chronicles of Nania",
+  chroniclesofnania: "The Chronicles of Nania",
+  thechroniclesofnania: "The Chronicles of Nania",
+  chroniclesofnarnia: "The Chronicles of Nania",
+  thechroniclesofnarnia: "The Chronicles of Nania",
   thetencommandments: "The Ten Commandments",
   thetemcommandments: "The Ten Commandments",
   thethreestooges: "The Three Stooges",

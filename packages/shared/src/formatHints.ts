@@ -392,3 +392,85 @@ export function extractDiskRegionHint(text: string, format: string): string | nu
   if (codes.length > 0) return codes.join(", ");
   return regionsFromVideoStandard(text, isBluRay)?.join(", ") ?? null;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Format banner text -> format + disc count (2026-12-11)
+// ---------------------------------------------------------------------------------------------
+
+export type BannerDiscFormat = "DVD" | "Blu-Ray" | "Blu-Ray 3D" | "4K UHD Blu-Ray";
+
+export interface BannerDiscConfig {
+  /** The first disc format the banner names - the case's main format. */
+  format: BannerDiscFormat;
+  /** Every physical disc the banner names, the main one included ("4K ULTRA HD + 2 DISC
+   * BLU-RAY" is 3). Digital copies are never counted. */
+  totalDiscs: number;
+  extraDiscs: "NONE" | "ONE_EXTRA" | "TWO_EXTRA";
+}
+
+const DIGITAL_PART = /\bDIGITAL\b|\bULTRAVIOLET\b|\bMOVIES ANYWHERE\b|\bE-?COPY\b|\bDOWNLOAD\b|\bSTREAM/;
+const WORD_COUNTS: Record<string, number> = { ONE: 1, TWO: 2, THREE: 3, FOUR: 4, FIVE: 5, SINGLE: 1, DOUBLE: 2 };
+
+/**
+ * Reads the format banner's own words ("BLU-RAY + DIGITAL HD", "INCLUDES DVD + DIGITAL COPY",
+ * "4K ULTRA HD + 2 DISC BLU-RAY", "BLU-RAY 3D + BLU-RAY") into a format and disc count, so the
+ * scanner doesn't depend on the vision model's own judgement of them. Added after real scans
+ * (the user, 2026-12-11) where the model counted a "+ DIGITAL" copy as a second disc, and called
+ * a blue "DVD + DIGITAL COPY" banner Blu-ray from its colour.
+ *
+ * Splits on "+" / "&" / "AND" / "PLUS"; a part naming a digital copy is skipped; each other part
+ * counts as its stated number of discs ("2 DISC BLU-RAY", "TWO-DISC DVD") or one. "3D" in a
+ * Blu-ray part makes it Blu-ray 3D. A "BONUS DISC" part is one extra disc of unknown format.
+ * Null when no physical disc format is named at all (unreadable or a non-banner text).
+ */
+export function discConfigFromBannerText(text: string | null | undefined): BannerDiscConfig | null {
+  if (!text) return null;
+  const upper = text.toUpperCase().replace(/[™®]/g, " ");
+  const parts = upper.split(/\s*(?:\+|&|\bAND\b|\bPLUS\b)\s*/).filter((p) => p.trim());
+  let format: BannerDiscFormat | null = null;
+  let total = 0;
+  for (const part of parts) {
+    if (DIGITAL_PART.test(part)) continue;
+    const isBluRay = /\bBLU[\s-]?RAY\b|\bBLURAY\b|\bBD\b/.test(part);
+    const is4k = /\b4K\b|\bULTRA\s*HD\b|\bUHD\b/.test(part);
+    const isDvd = /\bDVD\b/.test(part);
+    const isBonusDisc = /\bBONUS\b.*\bDIS[CK]\b|\bDIS[CK]\b.*\bBONUS\b/.test(part);
+    const partFormat: BannerDiscFormat | null = is4k
+      ? "4K UHD Blu-Ray"
+      : isBluRay
+        ? /\b3D\b/.test(part)
+          ? "Blu-Ray 3D"
+          : "Blu-Ray"
+        : isDvd
+          ? "DVD"
+          : null;
+    if (!partFormat && !isBonusDisc) continue;
+    const countMatch = part.match(/\b(\d{1,2}|ONE|TWO|THREE|FOUR|FIVE|SINGLE|DOUBLE)[\s-]*DIS[CK]S?\b/);
+    const count = countMatch ? (/^\d+$/.test(countMatch[1]) ? parseInt(countMatch[1], 10) : WORD_COUNTS[countMatch[1]]) : 1;
+    total += count > 0 && count < 20 ? count : 1;
+    if (!format && partFormat) format = partFormat;
+  }
+  if (!format) return null;
+  const extra = Math.max(0, total - 1);
+  return { format, totalDiscs: Math.max(1, total), extraDiscs: extra === 0 ? "NONE" : extra === 1 ? "ONE_EXTRA" : "TWO_EXTRA" };
+}
+
+/** How specific a disc-format read is, for combining a front and a back cover read: a "4K" or
+ * "3D" read is printed deliberately, while the other side of the same case often only shows a
+ * plain Blu-ray logo (a 4K combo's Blu-ray disc, a 3D case's 2D disc). */
+function formatSpecificity(format: string): number {
+  return format === "4K UHD Blu-Ray" ? 2 : format === "Blu-Ray 3D" ? 1 : 0;
+}
+
+/**
+ * Picks one format from several cover reads (front first). The first read wins, as before -
+ * except that a plain "Blu-Ray" read gives way to a "Blu-Ray 3D" or "4K UHD Blu-Ray" read from
+ * another photo (2026-12-11, the user: a Blu-ray 3D scanned as plain Blu-ray).
+ */
+export function combineCoverFormatReads<T extends string>(reads: (T | null | undefined)[]): T | null {
+  const known = reads.filter((f): f is T => !!f);
+  if (known.length === 0) return null;
+  const first = known[0];
+  if (first !== "Blu-Ray") return first;
+  return known.reduce((best, f) => (formatSpecificity(f) > formatSpecificity(best) ? f : best), first);
+}
