@@ -564,6 +564,10 @@ export const STUDIO_ALIASES: Record<string, string> = {
   "glen a larson productions": "Glen A. Larson Productions",
   "king features syndacyte": "King Features Syndicate",
   "ashmount productions": "Ashmont Productions",
+  // "ABC Motion Pictures" merged into "ABC" (2026-12-13, the user's request: "merge ABC and ABC
+  // pictures together ... into ABC").
+  "abc motion pictures": "ABC",
+  "abc pictures": "ABC",
 };
 
 function normalizeStudioKey(value: string): string {
@@ -699,6 +703,9 @@ export const FRANCHISE_ALIASES: Record<string, string> = {
   thechroniclesofnania: "The Chronicles of Nania",
   chroniclesofnarnia: "The Chronicles of Nania",
   thechroniclesofnarnia: "The Chronicles of Nania",
+  // "Mrs Marple" merged into "Miss Marple" (2026-12-13, the user's request).
+  mrsmarple: "Miss Marple",
+  missmarple: "Miss Marple",
   thetencommandments: "The Ten Commandments",
   thetemcommandments: "The Ten Commandments",
   thethreestooges: "The Three Stooges",
