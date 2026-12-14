@@ -19,6 +19,14 @@ import { useEffect, useState } from "react";
  */
 export type SubmissionStatus = "saving" | "succeeded" | "failed";
 
+/** "value" (added 2026-12-14, the user: submitting Pending Value entries was "really slow ... or
+ * at least allow you to do other entries while they process"): a Pending Value review's Submit
+ * or an auto-estimated value's Confirm, keyed by its PendingValueScreen row key instead of a
+ * pending scan id. A value save that succeeds is acknowledged straight away - the row leaving
+ * the list is the confirmation, and a banner per entry would cover the header every few
+ * seconds while working down the list - so only a failure gets a banner. */
+export type SubmissionKind = "scan" | "value";
+
 export interface ShelfLocation {
   before: string | null;
   after: string | null;
@@ -26,6 +34,8 @@ export interface ShelfLocation {
 
 export interface BackgroundSubmission {
   id: string;
+  kind: SubmissionKind;
+  /** The pending scan id, or for a "value" submission its PendingValueScreen row key. */
   pendingScanId: string;
   title: string;
   status: SubmissionStatus;
@@ -64,12 +74,24 @@ export function getSubmission(id: string): BackgroundSubmission | undefined {
  * is still in flight (so it can't be opened and submitted twice) or already succeeded (the
  * server has it, even if an already-loaded list hasn't refetched yet). A failed save's scan
  * is NOT in here - it's genuinely back in the list. */
-export function getHiddenPendingScanIds(): Set<string> {
+export function getHiddenPendingScanIds(kind: SubmissionKind = "scan"): Set<string> {
   const latestByScan = new Map<string, BackgroundSubmission>();
-  for (const s of submissions.values()) latestByScan.set(s.pendingScanId, s);
+  for (const s of submissions.values()) if (s.kind === kind) latestByScan.set(s.pendingScanId, s);
   const ids = new Set<string>();
   for (const [scanId, s] of latestByScan) if (s.status !== "failed") ids.add(scanId);
   return ids;
+}
+
+/** PendingValueScreen row keys to leave out - same rule as getHiddenPendingScanIds. */
+export function getHiddenPendingValueKeys(): Set<string> {
+  return getHiddenPendingScanIds("value");
+}
+
+/** How many value saves are still in flight, for PendingValueScreen's header. */
+export function getSavingValueCount(): number {
+  let n = 0;
+  for (const s of submissions.values()) if (s.kind === "value" && s.status === "saving") n++;
+  return n;
 }
 
 /** The most recent failure for this pending scan, if its latest submission failed. */
@@ -96,11 +118,13 @@ export function getNextUnacknowledgedSubmission(): BackgroundSubmission | undefi
 export function startBackgroundSubmission(
   pendingScanId: string,
   title: string,
-  run: () => Promise<{ shelfLocation: ShelfLocation | null }>
+  run: () => Promise<{ shelfLocation: ShelfLocation | null }>,
+  kind: SubmissionKind = "scan"
 ): string {
   const id = String(nextId++);
   submissions.set(id, {
     id,
+    kind,
     pendingScanId,
     title,
     status: "saving",
@@ -110,7 +134,7 @@ export function startBackgroundSubmission(
   });
   emit();
   run().then(
-    (result) => update(id, { status: "succeeded", shelfLocation: result.shelfLocation }),
+    (result) => update(id, { status: "succeeded", shelfLocation: result.shelfLocation, acknowledged: kind === "value" }),
     (err) => update(id, { status: "failed", error: (err as Error)?.message ?? "Unknown error" })
   );
   return id;

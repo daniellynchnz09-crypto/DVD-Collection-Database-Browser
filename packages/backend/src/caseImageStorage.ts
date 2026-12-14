@@ -62,3 +62,17 @@ export async function getSignedCaseImageUrl(supabase: SupabaseClient, path: stri
   const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(path, expiresInSeconds);
   return error ? null : (data?.signedUrl ?? null);
 }
+
+/** Signs many paths in one Storage request (2026-12-14: Pending Value's list signed every poster
+ * and candidate photo one request at a time, ~2.2s a load). Unsignable paths are left out. */
+export async function getSignedCaseImageUrls(supabase: SupabaseClient, paths: string[], expiresInSeconds = 3600): Promise<Map<string, string>> {
+  const unique = [...new Set(paths.filter(Boolean))];
+  const out = new Map<string, string>();
+  if (unique.length === 0) return out;
+  // Storage refuses more than 1000 paths a request, so big lists go in chunks, side by side.
+  const chunks: string[][] = [];
+  for (let i = 0; i < unique.length; i += 500) chunks.push(unique.slice(i, i + 500));
+  const results = await Promise.all(chunks.map((chunk) => supabase.storage.from(BUCKET).createSignedUrls(chunk, expiresInSeconds)));
+  for (const { data } of results) for (const item of data ?? []) if (item.path && item.signedUrl && !item.error) out.set(item.path, item.signedUrl);
+  return out;
+}

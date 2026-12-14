@@ -48,7 +48,13 @@ export default function SubmissionBanner({ suppressedSubmissionId }: { suppresse
             {visible.title}
           </Text>
           <Text style={styles.subtitle} numberOfLines={2}>
-            {failed ? "Scan failed - still in Pending Scans" : "Scan succeeded"}
+            {visible.kind === "value"
+              ? failed
+                ? `Value not saved - still in Pending Value${visible.error ? ` (${visible.error})` : ""}`
+                : "Value saved"
+              : failed
+                ? "Scan failed - still in Pending Scans"
+                : "Scan succeeded"}
           </Text>
         </View>
       </TouchableOpacity>
