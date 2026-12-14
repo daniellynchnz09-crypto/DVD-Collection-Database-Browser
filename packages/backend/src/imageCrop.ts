@@ -50,6 +50,44 @@ export async function shrinkForStorage(buffer: Buffer, contentType: string): Pro
   }
 }
 
+/** Long side for a cached shop listing photo (2026-12-14). The Pending Value card shows it about
+ * 156pt wide (~470px on the phone), and 800px still makes a fair case image if it's accepted. */
+export const LISTING_PHOTO_MAX_SIDE = 800;
+
+/**
+ * Shrinks a shop listing photo before it's cached (2026-12-14, the user asked for Pending Value's
+ * candidate images to load faster). Some shops serve far more than a thumbnail needs - measured:
+ * Second Sight 4.5-6.9 MB, Via Vision 1.5-3 MB PNGs, JB Hi-Fi ~250 KB at 2048px, against eBay's
+ * ~15 KB. Always saved as JPEG (a PNG's transparency goes onto white - these are product shots),
+ * long side capped at LISTING_PHOTO_MAX_SIDE, never enlarged. Returns null - keep the original -
+ * for a format Jimp can't read, a failure, or a result that isn't smaller.
+ */
+export async function shrinkListingPhoto(buffer: Buffer, contentType: string): Promise<{ bytes: Buffer; contentType: string } | null> {
+  if (!/^image\/(jpe?g|png)$/i.test(contentType)) return null;
+  try {
+    let image = await Jimp.fromBuffer(buffer);
+    const { width, height } = image.bitmap;
+    if (Math.max(width, height) > LISTING_PHOTO_MAX_SIDE) {
+      image = resizeMethods.resize(image, height > width ? { h: LISTING_PHOTO_MAX_SIDE } : { w: LISTING_PHOTO_MAX_SIDE }) as typeof image;
+    }
+    // JPEG has no alpha: blend every pixel onto white first, or transparent areas turn black.
+    const data = image.bitmap.data;
+    for (let i = 0; i < data.length; i += 4) {
+      const a = data[i + 3] / 255;
+      if (a < 1) {
+        data[i] = Math.round(data[i] * a + 255 * (1 - a));
+        data[i + 1] = Math.round(data[i + 1] * a + 255 * (1 - a));
+        data[i + 2] = Math.round(data[i + 2] * a + 255 * (1 - a));
+        data[i + 3] = 255;
+      }
+    }
+    const out = await image.getBuffer("image/jpeg", { quality: STORED_JPEG_QUALITY });
+    return out.length < buffer.length ? { bytes: out, contentType: "image/jpeg" } : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Auto-crops a uniform-color border (almost always a plain white studio background on a
  * retail product photo) from an image buffer - added 2026-09-22 after the user pointed out a
