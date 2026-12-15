@@ -703,6 +703,20 @@ export const FRANCHISE_ALIASES: Record<string, string> = {
   thechroniclesofnania: "The Chronicles of Nania",
   chroniclesofnarnia: "The Chronicles of Nania",
   thechroniclesofnarnia: "The Chronicles of Nania",
+  // "Millennium Series" merged into "The Millenium Trillogy" (2026-12-15, the user's request -
+  // their own spelling of the franchise is kept, like Nania above).
+  millenniumseries: "The Millenium Trillogy",
+  milleniumseries: "The Millenium Trillogy",
+  themillenniumseries: "The Millenium Trillogy",
+  themilleniumseries: "The Millenium Trillogy",
+  millenniumtrilogy: "The Millenium Trillogy",
+  milleniumtrilogy: "The Millenium Trillogy",
+  millenniumtrillogy: "The Millenium Trillogy",
+  milleniumtrillogy: "The Millenium Trillogy",
+  themillenniumtrilogy: "The Millenium Trillogy",
+  themilleniumtrilogy: "The Millenium Trillogy",
+  themillenniumtrillogy: "The Millenium Trillogy",
+  themilleniumtrillogy: "The Millenium Trillogy",
   // "Mrs Marple" merged into "Miss Marple" (2026-12-13, the user's request).
   mrsmarple: "Miss Marple",
   missmarple: "Miss Marple",
